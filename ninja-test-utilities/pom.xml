@@ -78,6 +78,20 @@
             <scope>compile</scope>
         </dependency>
 
+        <!-- Mockito declares an older Byte Buddy that cannot read JDK 25 classes. The parent's pin does not
+             reach projects that only depend on this module, so it is declared here to travel with Mockito. -->
+        <dependency>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy</artifactId>
+            <scope>compile</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy-agent</artifactId>
+            <scope>compile</scope>
+        </dependency>
+
         <!-- A very nice abstraction for making selenum tests: -->
         <dependency>
             <groupId>org.fluentlenium</groupId>
