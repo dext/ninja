@@ -1,3 +1,10 @@
+Version 7.0.0-dext.4 (internal Dext build of 7.0.0)
+====================================================
+
+* 2026-12-05 Postoffice checks that the SMTP server certificate matches smtp.host for SSL and STARTTLS
+  (opt out with smtp.ssl.checkserveridentity=false). In prod mode it refuses to be created when smtp.user is
+  set without smtp.ssl or smtp.starttls.required (opt out with smtp.auth.plaintext.allowed=true) (georgigm)
+
 Version 7.0.0-dext.1 (internal Dext build of 7.0.0)
 ====================================================
 

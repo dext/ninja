@@ -43,10 +43,24 @@ public interface CommonsmailHelper {
      */
     public MultiPartEmail createMultiPartEmailWithContent(Mail mail) throws EmailException;
 
-    public void doSetServerParameter(MultiPartEmail multiPartEmail, String smtpHost,
+    /**
+     * Sets the server parameters and checks that the server certificate is issued for smtpHost.
+     */
+    default void doSetServerParameter(MultiPartEmail multiPartEmail, String smtpHost,
             Integer smtpPort, Boolean smtpSsl, Boolean smtpStartTLS, Boolean smtpStartTLSRequired,
             String smtpUser, String smtpPassword,
-            Boolean smtpDebug);
+            Boolean smtpDebug) {
+        doSetServerParameter(multiPartEmail, smtpHost, smtpPort, smtpSsl, smtpStartTLS, smtpStartTLSRequired,
+                smtpUser, smtpPassword, smtpDebug, true);
+    }
+
+    /**
+     * Sets the server parameters. With smtpSslCheckServerIdentity false, SSL and STARTTLS accept a
+     * trusted certificate issued for any host name.
+     */
+    void doSetServerParameter(MultiPartEmail multiPartEmail, String smtpHost, Integer smtpPort, Boolean smtpSsl,
+            Boolean smtpStartTLS, Boolean smtpStartTLSRequired, String smtpUser, String smtpPassword,
+            Boolean smtpDebug, boolean smtpSslCheckServerIdentity);
 
     public List<Tuple<String, String>> createListOfAddresses(Collection<String> emails)
             throws AddressException;
