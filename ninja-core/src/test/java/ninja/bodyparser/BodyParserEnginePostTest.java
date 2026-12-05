@@ -31,6 +31,9 @@ import java.util.UUID;
 
 import javax.validation.constraints.NotNull;
 
+import net.bytebuddy.ByteBuddy;
+import net.bytebuddy.description.modifier.SyntheticState;
+import net.bytebuddy.description.modifier.Visibility;
 import org.hamcrest.CoreMatchers;
 import org.joda.time.LocalDateTime;
 import org.junit.Before;
@@ -348,6 +351,127 @@ public class BodyParserEnginePostTest {
         assertFalse(validation.hasViolations());
     }
     
+    @Test
+    public void testBodyParserDoesNotWriteStaticFields() {
+        String[] originalProps = TestObjectWithStaticFields._ebean_props;
+        Map<String, String[]> map = new HashMap<>();
+        map.put("_ebean_props", new String[] {"overwritten"});
+        map.put("staticString", new String[] {"overwritten"});
+        map.put("string", new String[] {"aString"});
+
+        Mockito.when(context.getParameters()).thenReturn(map);
+
+        try {
+            TestObjectWithStaticFields testObject =
+                    bodyParserEnginePost.invoke(context, TestObjectWithStaticFields.class);
+
+            assertThat(testObject.string, equalTo("aString"));
+            assertThat(TestObjectWithStaticFields._ebean_props, equalTo(new String[] {"id", "name"}));
+            assertThat(TestObjectWithStaticFields.staticString, equalTo("initial"));
+        } finally {
+            TestObjectWithStaticFields._ebean_props = originalProps;
+            TestObjectWithStaticFields.staticString = "initial";
+        }
+    }
+
+    @Test
+    public void testBodyParserDoesNotWriteStaticFieldsOfInnerObjects() {
+        String[] originalProps = TestObjectWithStaticFields._ebean_props;
+        Map<String, String[]> map = new HashMap<>();
+        map.put("inner._ebean_props", new String[] {"overwritten"});
+        map.put("inner.string", new String[] {"aString"});
+
+        Mockito.when(context.getParameters()).thenReturn(map);
+
+        try {
+            TestObjectWithInnerStaticFields testObject =
+                    bodyParserEnginePost.invoke(context, TestObjectWithInnerStaticFields.class);
+
+            assertThat(testObject.inner.string, equalTo("aString"));
+            assertThat(TestObjectWithStaticFields._ebean_props, equalTo(new String[] {"id", "name"}));
+        } finally {
+            TestObjectWithStaticFields._ebean_props = originalProps;
+        }
+    }
+
+    @Test
+    public void testBodyParserStillWritesPrivateFields() {
+        Map<String, String[]> map = new HashMap<>();
+        map.put("privateString", new String[] {"aString"});
+
+        Mockito.when(context.getParameters()).thenReturn(map);
+
+        TestObjectWithPrivateField testObject = bodyParserEnginePost.invoke(context, TestObjectWithPrivateField.class);
+
+        assertThat(testObject.privateString, equalTo("aString"));
+    }
+
+    @Test
+    public void testBodyParserDoesNotWriteFinalFields() {
+        Map<String, String[]> map = new HashMap<>();
+        map.put("finalString", new String[] {"overwritten"});
+        map.put("string", new String[] {"aString"});
+
+        Mockito.when(context.getParameters()).thenReturn(map);
+
+        TestObjectWithFinalAndTransientFields testObject =
+                bodyParserEnginePost.invoke(context, TestObjectWithFinalAndTransientFields.class);
+
+        assertThat(testObject.string, equalTo("aString"));
+        assertThat(testObject.finalString, equalTo("initial"));
+    }
+
+    @Test
+    public void testBodyParserDoesNotWriteTransientFields() {
+        Map<String, String[]> map = new HashMap<>();
+        map.put("transientString", new String[] {"overwritten"});
+        map.put("string", new String[] {"aString"});
+
+        Mockito.when(context.getParameters()).thenReturn(map);
+
+        TestObjectWithFinalAndTransientFields testObject =
+                bodyParserEnginePost.invoke(context, TestObjectWithFinalAndTransientFields.class);
+
+        assertThat(testObject.string, equalTo("aString"));
+        assertNull(testObject.transientString);
+    }
+
+    @Test
+    public void testBodyParserDoesNotWriteSyntheticFields() throws Exception {
+        // javac cannot be made to emit a synthetic instance field on demand, so generate one
+        Class<?> classWithSyntheticField = new ByteBuddy()
+                .subclass(Object.class)
+                .defineField("generated", String.class, Visibility.PUBLIC, SyntheticState.SYNTHETIC)
+                .defineField("string", String.class, Visibility.PUBLIC)
+                .make()
+                .load(getClass().getClassLoader())
+                .getLoaded();
+        Map<String, String[]> map = new HashMap<>();
+        map.put("generated", new String[] {"overwritten"});
+        map.put("string", new String[] {"aString"});
+
+        Mockito.when(context.getParameters()).thenReturn(map);
+
+        Object testObject = bodyParserEnginePost.invoke(context, classWithSyntheticField);
+
+        assertThat(classWithSyntheticField.getField("string").get(testObject), equalTo("aString"));
+        assertNull(classWithSyntheticField.getField("generated").get(testObject));
+    }
+
+    @Test
+    public void testBodyParserKeepsInnerObjectWhenItCannotBeInstantiated() {
+        Map<String, String[]> map = new HashMap<>();
+        map.put("inner.value", new String[] {"overwritten"});
+
+        Mockito.when(context.getParameters()).thenReturn(map);
+
+        TestObjectWithUninstantiableInnerObject testObject =
+                bodyParserEnginePost.invoke(context, TestObjectWithUninstantiableInnerObject.class);
+
+        assertNotNull("inner object was replaced with null", testObject.inner);
+        assertThat(testObject.inner.value, equalTo("initial"));
+    }
+
     private <T> void assertViolation(String fieldName, String violationMessage) {
         assertTrue(validation.hasViolation(fieldName));
         assertFalse(validation.getViolations().isEmpty());
@@ -418,6 +542,43 @@ public class BodyParserEnginePostTest {
         public TestObject object1;
         public TestObject object2;
 
+    }
+
+    public static class TestObjectWithStaticFields {
+        // Same shape as the field the Ebean enhancer adds to every entity class
+        public static String[] _ebean_props = {"id", "name"};
+        public static String staticString = "initial";
+        public String string;
+    }
+
+    public static class TestObjectWithInnerStaticFields {
+        public TestObjectWithStaticFields inner;
+    }
+
+    public static class TestObjectWithPrivateField {
+        private String privateString;
+    }
+
+    public static class TestObjectWithFinalAndTransientFields {
+        public final String finalString;
+        public transient String transientString;
+        public String string;
+
+        public TestObjectWithFinalAndTransientFields() {
+            finalString = "initial";
+        }
+    }
+
+    public static class WithoutDefaultConstructor {
+        public String value;
+
+        public WithoutDefaultConstructor(String value) {
+            this.value = value;
+        }
+    }
+
+    public static class TestObjectWithUninstantiableInnerObject {
+        public WithoutDefaultConstructor inner = new WithoutDefaultConstructor("initial");
     }
     
 }
