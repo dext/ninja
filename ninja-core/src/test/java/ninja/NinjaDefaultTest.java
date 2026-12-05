@@ -412,9 +412,8 @@ public class NinjaDefaultTest {
                 ArgumentMatchers.eq(contextImpl),
                 any(Optional.class));
 
-        verify(messages).getWithDefault(
+        verify(messages).get(
                 ArgumentMatchers.eq(exception.getMessage()),
-                ArgumentMatchers.eq(exception.getLocalizedMessage()),
                 ArgumentMatchers.eq(contextImpl),
                 any(Optional.class));
 
@@ -463,9 +462,8 @@ public class NinjaDefaultTest {
                 ArgumentMatchers.eq(contextImpl),
                 any(Optional.class));
 
-        verify(messages).getWithDefault(
+        verify(messages).get(
                 ArgumentMatchers.eq(exception.getMessage()),
-                ArgumentMatchers.eq(exception.getLocalizedMessage()),
                 ArgumentMatchers.eq(contextImpl),
                 any(Optional.class));
 
@@ -514,9 +512,8 @@ public class NinjaDefaultTest {
                 ArgumentMatchers.eq(contextImpl),
                 any(Optional.class));
 
-        verify(messages).getWithDefault(
+        verify(messages).get(
                 ArgumentMatchers.eq(exception.getMessage()),
-                ArgumentMatchers.eq(exception.getLocalizedMessage()),
                 ArgumentMatchers.eq(contextImpl),
                 any(Optional.class));
 
@@ -605,9 +602,8 @@ public class NinjaDefaultTest {
                 ArgumentMatchers.eq(contextImpl),
                 any(Optional.class));
 
-        verify(messages).getWithDefault(
+        verify(messages).get(
                 ArgumentMatchers.eq(exception.getMessage()),
-                ArgumentMatchers.eq(exception.getLocalizedMessage()),
                 ArgumentMatchers.eq(contextImpl),
                 any(Optional.class));
 

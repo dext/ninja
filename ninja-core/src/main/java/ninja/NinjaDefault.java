@@ -40,6 +40,8 @@ import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
 import ninja.utils.ResultHandler;
 
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -429,16 +431,44 @@ public class NinjaDefault implements Ninja {
                         context,
                         underlyingResult);
 
-        String errorI18n 
-                = !exception.isPresent()
-                    ? null 
-                    : messages.getWithDefault(
-                        exception.get().getMessage(),
-                        exception.get().getLocalizedMessage(),
-                        context,
-                        underlyingResult);
+        // A hidden exception message is replaced by the generic text, not by
+        // null: an ObjectMapper that drops null fields would leave out the
+        // "error" key, and a client that looks for it could read the body as success.
+        String errorI18n = exception
+                .map(e -> isExceptionMessageShownToClient(e)
+                        ? translateExceptionMessage(e, context, underlyingResult)
+                        : messageI18n)
+                .orElse(null);
 
         return new Message(messageI18n, errorI18n);
+    }
+
+    @NullMarked
+    private boolean isExceptionMessageShownToClient(Throwable exception) {
+        if (!ninjaProperties.isProd()) {
+            return true;
+        }
+        boolean clientError = exception instanceof BadRequestException
+                || exception instanceof ForbiddenRequestException
+                || exception instanceof RequestNotFoundException;
+        return clientError
+                && ninjaProperties.getBooleanWithDefault(NinjaConstant.NINJA_ERRORS_SHOW_CLIENT_ERROR_MESSAGES, false);
+    }
+
+    // Not Messages.getWithDefault: it parses the default as a MessageFormat
+    // pattern, so braces or quotes in exception text would make this error
+    // handler throw.
+    @NullMarked
+    private @Nullable String translateExceptionMessage(Throwable exception, Context context,
+            Optional<Result> underlyingResult) {
+        String key = exception.getMessage();
+        if (key != null) {
+            Optional<String> translation = messages.get(key, context, underlyingResult);
+            if (translation.isPresent()) {
+                return translation.get();
+            }
+        }
+        return exception.getLocalizedMessage();
     }
 
     /**

@@ -77,6 +77,22 @@ public interface NinjaConstant {
     String NINJA_STRICT_ARGUMENT_EXTRACTORS = "ninja.strict_argument_extractors";
 
     /**
+     * In prod mode the {@code error} field of the rendered {@code Message} holds
+     * the generic text of the error type instead of the exception message. Set
+     * this to true to let the message of a {@code BadRequestException},
+     * {@code ForbiddenRequestException} or {@code RequestNotFoundException}
+     * reach the client in prod mode, translated if it is an i18n key. Only do
+     * that if every such exception in the application carries a message
+     * written for the client.
+     * <p>
+     * The message of any other exception (a 500) never reaches the client in prod mode.
+     * Dev and test mode always show the exception message.
+     * <p>
+     * Default is false.
+     */
+    String NINJA_ERRORS_SHOW_CLIENT_ERROR_MESSAGES = "ninja.errors.show_client_error_messages";
+
+    /**
      * Comma separated list in application.conf. Determines which languages are
      * loaded for the application.
      * 

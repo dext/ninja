@@ -16,6 +16,13 @@ Version 7.0.0-dext.4 (internal Dext build of 7.0.0)
   to cross-site POSTs. Set application.session.same_site to Strict, None or off to change it; any
   other value stops the application at startup. Any ninja.Cookie can now carry a SameSite attribute
   (Cookie.Builder.setSameSite) (georgigm)
+* 2026-12-05 In prod mode the 400, 403, 404 and 500 error results put the generic text of the
+  error type in the "error" field of the rendered Message instead of the exception message, so
+  JSON and XML error bodies stop leaking internal exception text. Set
+  ninja.errors.show_client_error_messages=true to keep the message (or its translation) of
+  BadRequestException, ForbiddenRequestException and RequestNotFoundException.
+  Exception text is no longer parsed as a MessageFormat pattern, so braces or quotes in it no
+  longer make the error handler throw (georgigm)
 
 Version 7.0.0-dext.1 (internal Dext build of 7.0.0)
 ====================================================
