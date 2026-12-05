@@ -6,21 +6,20 @@ Prerequisites
 
 You'll need just 3 things to develop with Ninja:
 
-* **JDK** (Java Development Kit), version **1.8** and above
+* **JDK** (Java Development Kit), version **25** and above
 * **Maven** (Project Management Tool), version **3.1.1** and above
 * **Internet** connection (to fetch libraries)
 
 If you already have the JDK and Maven installed you can safely skip the following sections.
 
-**Note:** Ninja is compatible with Java 11 and we'll support future Java versions
-with long term support.
+**Note:** This build of Ninja is compiled for Java 25 and needs JDK 25 or later to run.
  
 Installing Java
 ---------------
 
 Ninja is using the Java as programming language and the Java Virtual Machine
 to run your applications. You have to make sure that you are running at least
-Java in version 1.8.
+Java in version 25.
 
 You can check that by executing the following command:
 

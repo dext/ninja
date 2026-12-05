@@ -28,6 +28,8 @@ Version 7.0.0-dext.4 (internal Dext build of 7.0.0)
   when the copy fails, for example on a truncated body or a file over uploads.max_file_size (georgigm)
 * 2026-12-05 Updated Mockito dependency for testing to v5.17.0 with Byte Buddy 1.18.8, which runs on JDK 25.
   Surefire loads Mockito as a Java agent instead of letting it attach itself (georgigm)
+* 2026-12-05 Compiled for Java 25 (maven.compiler release 25).
+  The jars no longer load on older JVMs. CI builds on JDK 25 only (georgigm)
 
 Version 7.0.0-dext.1 (internal Dext build of 7.0.0)
 ====================================================
