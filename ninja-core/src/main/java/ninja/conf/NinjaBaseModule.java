@@ -29,6 +29,7 @@ import com.google.inject.multibindings.Multibinder;
 
 import ninja.lifecycle.LifecycleSupport;
 import ninja.params.ParamParser;
+import ninja.session.SessionSameSiteCheck;
 
 /**
  * The basic configuration of the main ninja framework.
@@ -59,6 +60,8 @@ public class NinjaBaseModule extends AbstractModule {
         // Bind the configuration into Guice
         ninjaProperties.bindProperties(binder());
         bind(NinjaProperties.class).toInstance(ninjaProperties);
+
+        bind(SessionSameSiteCheck.class).asEagerSingleton();
     }
 
 }

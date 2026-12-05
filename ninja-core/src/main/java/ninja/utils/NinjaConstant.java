@@ -157,6 +157,17 @@ public interface NinjaConstant {
      * (XSS).
      */
     final String sessionHttpOnly = "application.session.http_only";
+
+    /**
+     * The SameSite attribute of the session cookie: "Lax" (the default, also
+     * used when the value is blank), "Strict", "None" or "off". With Lax the
+     * browser does not send the session cookie on a form POST that another
+     * site starts. It still sends it on a GET when the user follows a link,
+     * and on any request from a sibling subdomain, so routes that change
+     * state still need an anti-forgery token (AuthenticityFilter). "off"
+     * sends no SameSite attribute and leaves the choice to the browser.
+     */
+    String sessionSameSite = "application.session.same_site";
     
     // /////////////////////////////////////////////////
     // Diagnostic mode - extension to dev mode where

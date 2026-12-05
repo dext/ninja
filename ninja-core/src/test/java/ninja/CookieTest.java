@@ -17,6 +17,7 @@
 package ninja;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -56,7 +57,27 @@ public class CookieTest {
            assertEquals("value", cookie.getValue());
            assertEquals(-1, cookie.getMaxAge());
            assertEquals("/", cookie.getPath());
-           
+           assertEquals(null, cookie.getSameSite());
+
+    }
+
+    @Test
+    public void builderCopiesSameSite() {
+        Cookie lax = Cookie.builder("key", "value").setSameSite(Cookie.SameSite.LAX).build();
+
+        Cookie copy = Cookie.builder(lax).setMaxAge(0).build();
+
+        assertEquals(Cookie.SameSite.LAX, copy.getSameSite());
+    }
+
+    @Test
+    public void sameSiteTakesPartInEquals() {
+        Cookie lax = Cookie.builder("key", "value").setSameSite(Cookie.SameSite.LAX).build();
+        Cookie strict = Cookie.builder(lax).setSameSite(Cookie.SameSite.STRICT).build();
+
+        assertNotEquals(lax, strict);
+        assertEquals(lax, Cookie.builder(lax).build());
+        assertEquals(lax.hashCode(), Cookie.builder(lax).build().hashCode());
     }
 
 }

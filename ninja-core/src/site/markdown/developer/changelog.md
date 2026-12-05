@@ -12,6 +12,10 @@ Version 7.0.0-dext.4 (internal Dext build of 7.0.0)
   A request over a limit fails instead of exhausting heap or temp disk. Set a property to -1 to turn its
   limit off. These upload properties are now read as longs, and a value that is not a whole number fails the
   request instead of being ignored (georgigm)
+* 2026-12-05 The session cookie is sent with SameSite=Lax by default, so browsers no longer attach it
+  to cross-site POSTs. Set application.session.same_site to Strict, None or off to change it; any
+  other value stops the application at startup. Any ninja.Cookie can now carry a SameSite attribute
+  (Cookie.Builder.setSameSite) (georgigm)
 
 Version 7.0.0-dext.1 (internal Dext build of 7.0.0)
 ====================================================

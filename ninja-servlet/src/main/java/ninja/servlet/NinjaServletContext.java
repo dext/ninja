@@ -319,7 +319,15 @@ public class NinjaServletContext extends AbstractContext {
     
     @Override
     public void addCookie(Cookie cookie) {
-        httpServletResponse.addCookie(ServletCookieHelper.convertNinjaCookieToServletCookie(cookie));
+        if (cookie.getSameSite() == null) {
+            httpServletResponse.addCookie(ServletCookieHelper.convertNinjaCookieToServletCookie(cookie));
+        } else {
+            // javax.servlet.http.Cookie (Servlet 4.0) has no SameSite, so the header is written by hand.
+            httpServletResponse.addHeader("Set-Cookie",
+                    ServletCookieHelper.toSetCookieHeader(cookie, System.currentTimeMillis()));
+            // Jetty's addCookie also sets this, so no cache stores a response that sets a cookie.
+            httpServletResponse.setHeader("Expires", "Thu, 01 Jan 1970 00:00:00 GMT");
+        }
     }
 
     @Override
