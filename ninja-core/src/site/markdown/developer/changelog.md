@@ -26,6 +26,8 @@ Version 7.0.0-dext.4 (internal Dext build of 7.0.0)
 * 2026-12-05 A multipart request whose parse fails no longer leaves uploaded files in uploads.temp_folder.
   The file items created before the failure are cleaned up, and DiskFileItemProvider deletes its temp file
   when the copy fails, for example on a truncated body or a file over uploads.max_file_size (georgigm)
+* 2026-12-05 Updated Mockito dependency for testing to v5.17.0 with Byte Buddy 1.18.8, which runs on JDK 25.
+  Surefire loads Mockito as a Java agent instead of letting it attach itself (georgigm)
 
 Version 7.0.0-dext.1 (internal Dext build of 7.0.0)
 ====================================================
