@@ -17,6 +17,8 @@
 package ninja;
 
 import com.google.common.base.Preconditions;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An HTTP cookie
@@ -32,6 +34,30 @@ public class Cookie {
     private final String path;
     private final boolean secure;
     private final boolean httpOnly;
+    private final @Nullable SameSite sameSite;
+
+    /**
+     * The values of the SameSite cookie attribute.
+     */
+    @NullMarked
+    public enum SameSite {
+        STRICT("Strict"),
+        LAX("Lax"),
+        NONE("None");
+
+        private final String attributeValue;
+
+        SameSite(String attributeValue) {
+            this.attributeValue = attributeValue;
+        }
+
+        /**
+         * @return the value as written in a Set-Cookie header, e.g. "Lax"
+         */
+        public String getAttributeValue() {
+            return attributeValue;
+        }
+    }
 
     public Cookie(String name,
                   String value,
@@ -41,6 +67,18 @@ public class Cookie {
                   String path,
                   boolean secure,
                   boolean httpOnly) {
+        this(name, value, comment, domain, maxAge, path, secure, httpOnly, null);
+    }
+
+    public Cookie(String name,
+                  String value,
+                  String comment,
+                  String domain,
+                  int maxAge,
+                  String path,
+                  boolean secure,
+                  boolean httpOnly,
+                  @Nullable SameSite sameSite) {
         this.name = name;
         this.value = value;
         this.comment = comment;
@@ -49,6 +87,7 @@ public class Cookie {
         this.path = path;
         this.secure = secure;
         this.httpOnly = httpOnly;
+        this.sameSite = sameSite;
     }
 
     public String getName() {
@@ -83,6 +122,16 @@ public class Cookie {
         return httpOnly;
     }
 
+    /**
+     * @return the SameSite attribute, or null when the Set-Cookie header
+     *         carries no SameSite attribute and the browser applies its own
+     *         default
+     */
+    @NullMarked
+    public @Nullable SameSite getSameSite() {
+        return sameSite;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o)
@@ -110,6 +159,8 @@ public class Cookie {
             return false;
         if (value != null ? !value.equals(cookie.value) : cookie.value != null)
             return false;
+        if (sameSite != cookie.sameSite)
+            return false;
 
         return true;
     }
@@ -124,6 +175,7 @@ public class Cookie {
         result = 31 * result + (path != null ? path.hashCode() : 0);
         result = 31 * result + (secure ? 1 : 0);
         result = 31 * result + (httpOnly ? 1 : 0);
+        result = 31 * result + (sameSite != null ? sameSite.hashCode() : 0);
         return result;
     }
 
@@ -146,6 +198,7 @@ public class Cookie {
         private String path = "/";
         private boolean secure;
         private boolean httpOnly;
+        private @Nullable SameSite sameSite;
 
         private Builder(String name, String value) {
             this.name = name;
@@ -161,11 +214,12 @@ public class Cookie {
             path = like.path;
             secure = like.secure;
             httpOnly = like.httpOnly;
+            sameSite = like.sameSite;
         }
 
         public Cookie build() {
             return new Cookie(name, value, comment, domain, maxAge, path,
-                    secure, httpOnly);
+                    secure, httpOnly, sameSite);
         }
 
         public Builder setValue(String value) {
@@ -200,6 +254,15 @@ public class Cookie {
 
         public Builder setHttpOnly(boolean httpOnly) {
             this.httpOnly = httpOnly;
+            return this;
+        }
+
+        /**
+         * @param sameSite the SameSite attribute, or null to send none
+         */
+        @NullMarked
+        public Builder setSameSite(@Nullable SameSite sameSite) {
+            this.sameSite = sameSite;
             return this;
         }
     }

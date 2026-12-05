@@ -19,6 +19,7 @@ package ninja.session;
 import com.google.common.collect.ImmutableMap;
 import java.io.UnsupportedEncodingException;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -32,6 +33,8 @@ import ninja.utils.Crypto;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
 
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,6 +55,7 @@ public class SessionImpl implements Session {
     private final Boolean sessionTransferredOverHttpsOnly;
     private final Boolean sessionHttpOnly;
     private final String applicationCookieDomain;
+    private final Cookie.@Nullable SameSite sessionSameSite;
     private final Map<String, String> data = new HashMap<String, String>();
 
     /** Has cookie been changed => only send new cookie stuff has been changed */
@@ -84,6 +88,7 @@ public class SessionImpl implements Session {
                         NinjaConstant.sessionTransferredOverHttpsOnly, true);
         this.sessionHttpOnly = ninjaProperties.getBooleanWithDefault(
                 NinjaConstant.sessionHttpOnly, true);
+        sessionSameSite = parseSameSite(ninjaProperties.get(NinjaConstant.sessionSameSite));
 
         this.applicationCookieDomain = ninjaProperties
                 .get(NinjaConstant.applicationCookieDomain);
@@ -334,6 +339,31 @@ public class SessionImpl implements Session {
             cookie.setHttpOnly(sessionHttpOnly);
         }
 
+        cookie.setSameSite(sessionSameSite);
+
         return cookie;
+    }
+
+    /**
+     * Parses {@link NinjaConstant#sessionSameSite}. A missing or blank value
+     * means Lax, "off" means no SameSite attribute.
+     *
+     * @throws IllegalArgumentException for any other value
+     */
+    @NullMarked
+    static Cookie.@Nullable SameSite parseSameSite(@Nullable String configured) {
+        String value = configured == null ? "" : configured.trim();
+        if (value.isEmpty()) {
+            return Cookie.SameSite.LAX;
+        }
+        if (value.equalsIgnoreCase("off")) {
+            return null;
+        }
+        try {
+            return Cookie.SameSite.valueOf(value.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(NinjaConstant.sessionSameSite + " must be one of Lax, Strict, None"
+                    + " or off, but was '" + configured + "'", e);
+        }
     }
 }

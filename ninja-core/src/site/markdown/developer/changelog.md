@@ -1,3 +1,36 @@
+Version 7.0.0-dext.4 (internal Dext build of 7.0.0)
+====================================================
+
+* 2026-12-05 Postoffice checks that the SMTP server certificate matches smtp.host for SSL and STARTTLS
+  (opt out with smtp.ssl.checkserveridentity=false). In prod mode it refuses to be created when smtp.user is
+  set without smtp.ssl or smtp.starttls.required (opt out with smtp.auth.plaintext.allowed=true) (georgigm)
+* 2026-12-05 Form and multipart body binding no longer writes static, synthetic, final or transient fields, and a
+  nested object that cannot be instantiated no longer replaces the field's existing value with null. A form
+  parameter named `_ebean_props` could replace the Ebean enhancer's class-wide property array (georgigm)
+* 2026-12-05 Multipart parsing is bounded by default: at most 1000 parts (uploads.max_part_count), 10 MiB of
+  form fields held in memory (uploads.max_total_field_size) and 1 GiB per request (uploads.max_total_size).
+  A request over a limit fails instead of exhausting heap or temp disk. Set a property to -1 to turn its
+  limit off. These upload properties are now read as longs, and a value that is not a whole number fails the
+  request instead of being ignored (georgigm)
+* 2026-12-05 The session cookie is sent with SameSite=Lax by default, so browsers no longer attach it
+  to cross-site POSTs. Set application.session.same_site to Strict, None or off to change it; any
+  other value stops the application at startup. Any ninja.Cookie can now carry a SameSite attribute
+  (Cookie.Builder.setSameSite) (georgigm)
+* 2026-12-05 In prod mode the 400, 403, 404 and 500 error results put the generic text of the
+  error type in the "error" field of the rendered Message instead of the exception message, so
+  JSON and XML error bodies stop leaking internal exception text. Set
+  ninja.errors.show_client_error_messages=true to keep the message (or its translation) of
+  BadRequestException, ForbiddenRequestException and RequestNotFoundException.
+  Exception text is no longer parsed as a MessageFormat pattern, so braces or quotes in it no
+  longer make the error handler throw (georgigm)
+* 2026-12-05 A multipart request whose parse fails no longer leaves uploaded files in uploads.temp_folder.
+  The file items created before the failure are cleaned up, and DiskFileItemProvider deletes its temp file
+  when the copy fails, for example on a truncated body or a file over uploads.max_file_size (georgigm)
+* 2026-12-05 Updated Mockito dependency for testing to v5.17.0 with Byte Buddy 1.18.8, which runs on JDK 25.
+  Surefire loads Mockito as a Java agent instead of letting it attach itself (georgigm)
+* 2026-12-05 Compiled for Java 25 (maven.compiler release 25).
+  The jars no longer load on older JVMs. CI builds on JDK 25 only (georgigm)
+
 Version 7.0.0-dext.1 (internal Dext build of 7.0.0)
 ====================================================
 

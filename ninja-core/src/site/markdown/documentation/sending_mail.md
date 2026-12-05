@@ -53,7 +53,14 @@ smtp.starttls.required=...  // Whether to enforce using STARTTLS (true or false,
 smtp.user=...               // Username to access the smtp server
 smtp.password=...           // The password
 smtp.debug=...              // Enable logging of a huge amount of debug information (true or false)
+smtp.ssl.checkserveridentity=...  // Whether the server certificate must be issued for smtp.host (true or false, default is true)
+smtp.auth.plaintext.allowed=...   // Whether prod mode may send smtp.user without smtp.ssl or smtp.starttls.required (true or false, default is false)
 </pre>
+
+With SSL or STARTTLS the server certificate must be valid for smtp.host, otherwise
+sending fails before any credentials or mail are sent. In prod mode the postoffice
+refuses to be created if smtp.user is set but neither smtp.ssl nor smtp.starttls.required
+is true, because the credentials could then travel unencrypted.
 
 
 If you want to send a mail you can inject the Postoffice and a Provider for

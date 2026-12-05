@@ -25,6 +25,9 @@ import org.mockito.Mockito;
 
 import java.util.Optional;
 
+import com.google.common.base.Throwables;
+import com.google.common.collect.ImmutableMap;
+
 import static org.hamcrest.CoreMatchers.*;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
@@ -61,6 +64,23 @@ public class BootstrapTest {
                 route.getControllerClass(), is(instanceOf(com.example.controllers.DummyApplication.class.getClass())));
     }
     
+    @Test
+    public void bootFailsOnUnknownSessionSameSite() {
+        ninjaPropertiesImpl = NinjaPropertiesImpl.builder()
+                .withMode(NinjaMode.test)
+                .overrideProperties(ImmutableMap.of(NinjaConstant.sessionSameSite, "Laxx"))
+                .build();
+        Bootstrap bootstrap = new Bootstrap(ninjaPropertiesImpl, Optional.empty());
+
+        try {
+            bootstrap.boot();
+            fail("boot() must fail on an unknown " + NinjaConstant.sessionSameSite + " value");
+        } catch (RuntimeException e) {
+            assertThat(Throwables.getStackTraceAsString(e),
+                    containsString(NinjaConstant.sessionSameSite + " must be one of Lax, Strict, None or off"));
+        }
+    }
+
     @Test
     public void noUserSuppliedThingsInConfDirectory() {
         // since we needed to supply conf.Ninja, etc. for our other tests, we'll 

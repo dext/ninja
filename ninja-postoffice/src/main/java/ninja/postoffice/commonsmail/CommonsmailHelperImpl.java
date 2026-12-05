@@ -142,17 +142,19 @@ public class CommonsmailHelperImpl implements CommonsmailHelper {
     }
 
     @Override
-    public void doSetServerParameter(MultiPartEmail multiPartEmail, String smtpHost,
-            Integer smtpPort, Boolean smtpSsl, Boolean smtpStartTLS, Boolean smtpStartTLSRequired,
-            String smtpUser, String smtpPassword,
-            Boolean smtpDebug) {
-
+    public void doSetServerParameter(MultiPartEmail multiPartEmail, String smtpHost, Integer smtpPort, Boolean smtpSsl,
+            Boolean smtpStartTLS, Boolean smtpStartTLSRequired, String smtpUser, String smtpPassword,
+            Boolean smtpDebug, boolean smtpSslCheckServerIdentity) {
         // /set config params:
         multiPartEmail.setHostName(smtpHost);
         multiPartEmail.setSmtpPort(smtpPort);
         multiPartEmail.setSSLOnConnect(smtpSsl);
-        multiPartEmail.setStartTLSEnabled(smtpStartTLS);
+        // commons-email only asks JavaMail for the identity check when STARTTLS is enabled, but
+        // JavaMail also negotiates STARTTLS when it is only required
+        multiPartEmail.setStartTLSEnabled(smtpStartTLS || smtpStartTLSRequired);
         multiPartEmail.setStartTLSRequired(smtpStartTLSRequired);
+        // JavaMail does not match the server certificate against the host name unless asked to
+        multiPartEmail.setSSLCheckServerIdentity(smtpSslCheckServerIdentity);
 
         if (smtpUser != null) {
             multiPartEmail.setAuthentication(smtpUser, smtpPassword);

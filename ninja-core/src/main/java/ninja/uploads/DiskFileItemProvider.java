@@ -63,22 +63,33 @@ public class DiskFileItemProvider implements FileItemProvider {
     @Override
     public FileItem create(FileItemStream item) {
         
-        File tmpFile = null;
-        
-        // do copy
-        try (InputStream is = item.openStream()) {
-            tmpFile = File.createTempFile("nju", null, tmpFolder);
-            Files.copy(is, tmpFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        // Read before the temp file exists: getName() throws for a file name with a NUL character.
+        final String name = item.getName();
+        final String contentType = item.getContentType();
+        final FileItemHeaders headers = item.getHeaders();
+
+        final File file;
+        try {
+            file = File.createTempFile("nju", null, tmpFolder);
         } catch (IOException e) {
             throw new RuntimeException("Failed to create temporary uploaded file on disk", e);
         }
 
-        // return
-        final String name = item.getName();
-        final File file = tmpFile;
-        final String contentType = item.getContentType();
-        final FileItemHeaders headers = item.getHeaders();
-        
+        // The caller never gets a FileItem when the copy fails, so nobody else can delete the file.
+        boolean copied = false;
+        try {
+            try (InputStream is = item.openStream()) {
+                Files.copy(is, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            copied = true;
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to create temporary uploaded file on disk", e);
+        } finally {
+            if (!copied) {
+                file.delete();
+            }
+        }
+
         return new FileItem() {
             @Override
             public String getFileName() {

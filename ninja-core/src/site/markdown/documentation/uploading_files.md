@@ -101,7 +101,14 @@ Ninja comes with two providers to choose between in-memory and disk file for sto
 - <code>MemoryFileItemProvider</code>, to stores the file bytes into memory
 - <code>DiskFileItemProvider</code>, to stores the file content to disk in a temporary folder, that can be set using the <code>uploads.temp_folder</code> ninja property
 
-In all case, you can limit the size of each file using <code>uploads.max_file_size</code> and the total size of all files using <code>uploads.max_total_size</code> ninja properties.
+In all case, you can limit the size of each file using <code>uploads.max_file_size</code> and the size of the whole request, files and form fields together, using <code>uploads.max_total_size</code> ninja properties.
+
+Ninja also limits every multipart request by default, so that one request cannot exhaust memory or disk:
+- <code>uploads.max_total_size</code> defaults to 1 GiB (1073741824 bytes) for the whole request
+- <code>uploads.max_part_count</code> defaults to 1000 parts, files and form fields together
+- <code>uploads.max_total_field_size</code> defaults to 10 MiB (10485760 bytes) for all form fields together, because Ninja holds form fields in memory. It applies when a file provider other than <code>NoFileItemProvider</code> is configured and Ninja reads the form itself. If you read the parts from <code>getFileItemIterator()</code> yourself, only the first two limits apply.
+
+A request over a limit fails to parse. Set a property to -1 to turn its limit off.
 
 <div class="alert alert-info">
 When using disk base storage, uploaded files are automatically deleted at the end of the request, to prevent file system exhaustion. Because of this, you must copy (or move) the file somewhere else before the end of the request if you want to keep it fo a later usage.

@@ -40,6 +40,7 @@ public class PostofficeCommonsmailImpl implements Postoffice {
     private final String smtpUser;
     private final String smtpPassword;
     private final boolean smtpDebug;
+    private final boolean smtpSslCheckServerIdentity;
 
     @Inject
     public PostofficeCommonsmailImpl(CommonsmailHelper commonsmailHelper,
@@ -74,6 +75,12 @@ public class PostofficeCommonsmailImpl implements Postoffice {
         } else {
             this.smtpDebug = smtpDebug;
         }
+
+        smtpSslCheckServerIdentity = props.getBooleanWithDefault(PostofficeConstant.smtpSslCheckServerIdentity, true);
+
+        if (props.isProd()) {
+            refusePlaintextAuth(props.getBooleanWithDefault(PostofficeConstant.smtpPlaintextAuthAllowed, false));
+        }
     }
 
     // May be used for testing
@@ -90,6 +97,16 @@ public class PostofficeCommonsmailImpl implements Postoffice {
         this.smtpUser = smtpUser;
         this.smtpPassword = smtpPassword;
         this.smtpDebug = smtpDebug;
+        smtpSslCheckServerIdentity = true;
+    }
+
+    private void refusePlaintextAuth(boolean plaintextAuthAllowed) {
+        if (smtpUser != null && !smtpSsl && !smtpStartTLSRequired && !plaintextAuthAllowed) {
+            throw new IllegalStateException("Refusing to send SMTP credentials to " + smtpHost
+                    + " over a connection that may be unencrypted. Set " + PostofficeConstant.smtpSsl
+                    + " or " + PostofficeConstant.smtpStartTLSRequired + " to true, or set "
+                    + PostofficeConstant.smtpPlaintextAuthAllowed + " to true to accept the risk");
+        }
     }
 
     @Override
@@ -104,7 +121,7 @@ public class PostofficeCommonsmailImpl implements Postoffice {
         // set server parameters so we can send the MultiPartEmail:
         commonsmailHelper.doSetServerParameter(multiPartEmail, smtpHost, smtpPort, smtpSsl,
                 smtpStartTLS, smtpStartTLSRequired,
-                smtpUser, smtpPassword, smtpDebug);
+                smtpUser, smtpPassword, smtpDebug, smtpSslCheckServerIdentity);
 
         // And send it:
         multiPartEmail.send();

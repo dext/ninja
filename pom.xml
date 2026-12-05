@@ -74,7 +74,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <java.version>1.8</java.version>
+        <java.version>25</java.version>
         <siteProjectVersion>${project.version}</siteProjectVersion>
         <jetty.version>9.4.53.v20231009</jetty.version>
         <hibernate.version>4.3.8.Final</hibernate.version>
@@ -82,6 +82,8 @@
         <guice.version>6.0.0</guice.version>
         <metrics.version>3.2.6</metrics.version>
         <slf4j.version>1.7.30</slf4j.version>
+        <mockito.version>5.17.0</mockito.version>
+        <byte-buddy.version>1.18.8</byte-buddy.version>
         <!--<powermock.version>2.0.9</powermock.version>-->
         <!-- Formatting options for Netbeans IDE -->
         <org-netbeans-modules-editor-indent.CodeStyle.usedProfile>project</org-netbeans-modules-editor-indent.CodeStyle.usedProfile>
@@ -94,7 +96,6 @@
         <!-- end formatting options for Netbeans -->
     </properties>
 
-    <!-- Fix version 1.8 of java compiler in all submodules: -->
     <build>
 
         <pluginManagement>
@@ -119,10 +120,9 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>
-                    <version>3.9.0</version>
+                    <version>3.15.0</version>
                     <configuration>
-                        <source>${java.version}</source>
-                        <target>${java.version}</target>
+                        <release>${java.version}</release>
                     </configuration>
                 </plugin>
 
@@ -130,6 +130,11 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.1.2</version>
+                    <configuration>
+                        <!-- Mockito's inline mock maker attaches itself at runtime unless it is loaded as an agent,
+                             and JDK 21+ warns about that and will refuse it in a future release. -->
+                        <argLine>-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+                    </configuration>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -307,26 +312,6 @@
 
 
     <profiles>
-        <!-- for building on jdk8 vs. jdk11+ -->
-        <profile>
-            <id>java8</id>
-            <activation>
-                <jdk>1.8</jdk>
-            </activation>
-            <properties>
-                <mockito.version>4.11.0</mockito.version>
-            </properties>
-        </profile>
-        <profile>
-            <id>java9plus</id>
-            <activation>
-                <jdk>[9,)</jdk>
-            </activation>
-            <properties>
-                <mockito.version>5.4.0</mockito.version>
-            </properties>
-        </profile>
-
         <!-- Do a license check by running : mvn -P license license:check -->
         <!-- Update the license check by running : mvn -P license license:format -->
         <profile>
@@ -913,6 +898,20 @@
                 <groupId>org.mockito</groupId>
                 <artifactId>mockito-core</artifactId>
                 <version>${mockito.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>net.bytebuddy</groupId>
+                <artifactId>byte-buddy</artifactId>
+                <version>${byte-buddy.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>net.bytebuddy</groupId>
+                <artifactId>byte-buddy-agent</artifactId>
+                <version>${byte-buddy.version}</version>
                 <scope>test</scope>
             </dependency>
             

@@ -24,6 +24,7 @@ import java.util.Map;
 
 import models.FormObject;
 
+import org.apache.http.Header;
 import org.apache.http.HttpResponse;
 import org.apache.http.cookie.Cookie;
 import org.junit.Test;
@@ -37,6 +38,7 @@ import ninja.RecycledNinjaServerTester;
 import ninja.utils.NinjaTestBrowser;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.CoreMatchers.startsWith;
 import static org.hamcrest.Matchers.hasEntry;
 import static org.junit.Assert.assertThat;
 import org.junit.Before;
@@ -118,6 +120,20 @@ public class ApplicationControllerTest extends RecycledNinjaServerTester {
         assertTrue(cookie.getValue().contains("username"));
         assertTrue(cookie.getValue().contains("kevin"));
 
+    }
+
+    @Test
+    public void sessionCookieIsSentWithSameSiteLax() {
+        HttpResponse httpResponse = ninjaTestBrowser.makeRequestAndGetResponse(
+                withBaseUrl("/session"), Maps.newHashMap());
+
+        Header[] setCookieHeaders = httpResponse.getHeaders("Set-Cookie");
+        assertEquals(1, setCookieHeaders.length);
+        String setCookie = setCookieHeaders[0].getValue();
+        assertThat(setCookie, startsWith("NINJA_SESSION="));
+        assertThat(setCookie, containsString("; SameSite=Lax"));
+        assertThat(setCookie, containsString("; HttpOnly"));
+        assertThat(setCookie, containsString("; Max-Age=3600"));
     }
 
     @Test

@@ -195,3 +195,22 @@ via cross-site scripting (XSS).  To disable this flag:
 <pre class="prettyprint">
 application.session.http_only = false
 </pre>
+
+The <code>application.session.same_site</code> property sets the SameSite
+attribute of the session cookie. The default is <code>Lax</code>: the browser
+sends the session cookie when the user follows a link from another site, but not
+on a form POST, fetch or iframe that another site starts. This blocks the common
+cross-site form POST. It does not protect a route that changes state on a GET,
+and a sibling subdomain counts as the same site, so state-changing routes still
+need the <code>AuthenticityFilter</code>. <code>Strict</code> also drops the
+cookie when the user follows a link from another site, so they arrive logged
+out. <code>None</code> sends the cookie on every cross-site request, and browsers
+only accept it together with
+<code>application.session.transferred_over_https_only = true</code>.
+<code>off</code> sends no SameSite attribute and leaves the choice to the browser.
+A blank value means <code>Lax</code>. Any other value stops the application at
+startup.
+
+<pre class="prettyprint">
+application.session.same_site = Strict
+</pre>

@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.NoSuchElementException;
 
 import javax.servlet.ServletContext;
 import javax.servlet.http.HttpServletRequest;
@@ -53,16 +54,18 @@ import ninja.utils.NinjaProperties;
 import ninja.utils.ResponseStreams;
 import ninja.validation.Validation;
 
+import org.apache.commons.fileupload.FileCountLimitExceededException;
 import org.apache.commons.fileupload.FileItemIterator;
 import org.apache.commons.fileupload.FileItemStream;
 import org.apache.commons.fileupload.FileUploadException;
 import org.apache.commons.fileupload.servlet.ServletFileUpload;
-import org.apache.commons.fileupload.util.Streams;
+import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Multimap;
+import com.google.common.io.ByteStreams;
 import com.google.inject.Inject;
 import com.google.inject.Injector;
 import ninja.utils.ResultHandler;
@@ -316,7 +319,15 @@ public class NinjaServletContext extends AbstractContext {
     
     @Override
     public void addCookie(Cookie cookie) {
-        httpServletResponse.addCookie(ServletCookieHelper.convertNinjaCookieToServletCookie(cookie));
+        if (cookie.getSameSite() == null) {
+            httpServletResponse.addCookie(ServletCookieHelper.convertNinjaCookieToServletCookie(cookie));
+        } else {
+            // javax.servlet.http.Cookie (Servlet 4.0) has no SameSite, so the header is written by hand.
+            httpServletResponse.addHeader("Set-Cookie",
+                    ServletCookieHelper.toSetCookieHeader(cookie, System.currentTimeMillis()));
+            // Jetty's addCookie also sets this, so no cache stores a response that sets a cookie.
+            httpServletResponse.setHeader("Expires", "Thu, 01 Jan 1970 00:00:00 GMT");
+        }
     }
 
     @Override
@@ -411,8 +422,11 @@ public class NinjaServletContext extends AbstractContext {
     @Override
     public FileItemIterator getFileItemIterator() {
 
-        long maxFileSize = ninjaProperties.getIntegerWithDefault(NinjaConstant.UPLOADS_MAX_FILE_SIZE, -1);
-        long maxTotalSize = ninjaProperties.getIntegerWithDefault(NinjaConstant.UPLOADS_MAX_TOTAL_SIZE, -1);
+        long maxFileSize = getUploadLimit(NinjaConstant.UPLOADS_MAX_FILE_SIZE, -1);
+        long maxTotalSize = getUploadLimit(
+                NinjaConstant.UPLOADS_MAX_TOTAL_SIZE, NinjaConstant.UPLOADS_MAX_TOTAL_SIZE_DEFAULT);
+        long maxPartCount = getUploadLimit(
+                NinjaConstant.UPLOADS_MAX_PART_COUNT, NinjaConstant.UPLOADS_MAX_PART_COUNT_DEFAULT);
         
         ServletFileUpload upload = new ServletFileUpload();
         upload.setFileSizeMax(maxFileSize);
@@ -422,12 +436,31 @@ public class NinjaServletContext extends AbstractContext {
 
         try {
             fileItemIterator = upload.getItemIterator(httpServletRequest);
+            if (maxPartCount >= 0) {
+                fileItemIterator = new PartCountLimitingIterator(fileItemIterator, maxPartCount);
+            }
         } catch (FileUploadException | IOException e) {
             logger.error("Error while trying to process mulitpart file upload",
                     e);
         }
 
         return fileItemIterator;
+    }
+
+    /**
+     * Reads a size or count limit as a long. getIntegerWithDefault would quietly turn a value above
+     * Integer.MAX_VALUE, such as a 5 GiB size, into the default.
+     */
+    private long getUploadLimit(String key, long defaultValue) {
+        String value = ninjaProperties.get(key);
+        if (value == null || value.trim().isEmpty()) {
+            return defaultValue;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new RuntimeException("Ninja property " + key + " must be a whole number, but is: " + value, e);
+        }
     }
 
     private String performGetRequestPath() {
@@ -545,10 +578,18 @@ public class NinjaServletContext extends AbstractContext {
             });
         }
         
+        long maxTotalFieldSize = getUploadLimit(
+                NinjaConstant.UPLOADS_MAX_TOTAL_FIELD_SIZE, NinjaConstant.UPLOADS_MAX_TOTAL_FIELD_SIZE_DEFAULT);
+        long totalFieldSize = 0;
+        boolean parsed = false;
+
         // This is the iterator we can use to iterate over the contents of the request.
         try {
             
             FileItemIterator fileItemIterator = getFileItemIterator();
+            if (fileItemIterator == null) {
+                throw new RuntimeException("Failed to parse multipart request data");
+            }
             
             while (fileItemIterator.hasNext()) {
 
@@ -565,8 +606,15 @@ public class NinjaServletContext extends AbstractContext {
                     }
                     
                     // save the form field for later use from getParameter
-                    String value = Streams.asString(item.openStream(), charset);
-                    formMap.put(item.getFieldName(), value);
+                    long remainingFieldSize = maxTotalFieldSize < 0 ? -1 : maxTotalFieldSize - totalFieldSize;
+                    byte[] value = readFormField(item, remainingFieldSize);
+                    totalFieldSize += value.length;
+                    if (maxTotalFieldSize >= 0 && totalFieldSize > maxTotalFieldSize) {
+                        throw new FileUploadException(String.format(
+                                "The form fields exceed the maximum permitted total size of %d bytes (%s)",
+                                maxTotalFieldSize, NinjaConstant.UPLOADS_MAX_TOTAL_FIELD_SIZE));
+                    }
+                    formMap.put(item.getFieldName(), new String(value, charset));
 
                 } else {
                     
@@ -575,8 +623,14 @@ public class NinjaServletContext extends AbstractContext {
                     fileMap.put(item.getFieldName(), fileItem);
                 }
             }
+            parsed = true;
         } catch (FileUploadException | IOException e) {
             throw new RuntimeException("Failed to parse multipart request data", e);
+        } finally {
+            if (!parsed) {
+                // fileFieldsMap is never set when the parse fails, so cleanup() cannot reach these items.
+                cleanupFileItems(fileMap.values());
+            }
         }
 
         // convert both multimap<K,V> to map<K,List<V>>
@@ -584,6 +638,37 @@ public class NinjaServletContext extends AbstractContext {
         fileFieldsMap = toUnmodifiableMap(fileMap);
     }
     
+    /**
+     * Reads a form field into memory.
+     *
+     * @param maxSize the most bytes the field may have, or -1 for no limit
+     * @return the field's bytes, or {@code maxSize + 1} bytes if the field is larger than {@code maxSize}
+     */
+    private static byte[] readFormField(FileItemStream item, long maxSize) throws IOException {
+        // Not closed: closing the item stream reads the rest of an oversized field.
+        // The iterator closes it when it moves to the next part.
+        InputStream in = item.openStream();
+        if (maxSize < 0) {
+            return ByteStreams.toByteArray(in);
+        }
+        return ByteStreams.toByteArray(ByteStreams.limit(in, maxSize + 1));
+    }
+
+    /**
+     * Cleans up every file item, so that one failing cleanup does not leave the other items behind or,
+     * after a failed parse, hide the parse error.
+     */
+    @NullMarked
+    private static void cleanupFileItems(Collection<FileItem> fileItems) {
+        for (FileItem fileItem : fileItems) {
+            try {
+                fileItem.cleanup();
+            } catch (RuntimeException e) {
+                logger.warn("Failed to clean up an uploaded file", e);
+            }
+        }
+    }
+
     /**
      * Utility method to convert a Guava Multimap to an unmodifiable Map that
      * uses a List<T> as a value. Optimized for the case where values are already
@@ -611,13 +696,49 @@ public class NinjaServletContext extends AbstractContext {
     
     @Override
     public void cleanup() {
-        // call cleanup on all file items
         if (fileFieldsMap != null) {
-            for (List<FileItem> files: fileFieldsMap.values()) {
-                for (FileItem file: files) {
-                    file.cleanup();
-                }
+            for (List<FileItem> files : fileFieldsMap.values()) {
+                cleanupFileItems(files);
             }
+        }
+    }
+
+    /**
+     * Commons FileUpload enforces its own part count limit (fileCountMax) only in
+     * parseRequest, not in the streaming iterator Ninja uses, so the count is checked here.
+     */
+    @NullMarked
+    private static final class PartCountLimitingIterator implements FileItemIterator {
+        private final FileItemIterator delegate;
+        private final long maxPartCount;
+        private long partCount;
+
+        PartCountLimitingIterator(FileItemIterator delegate, long maxPartCount) {
+            this.delegate = delegate;
+            this.maxPartCount = maxPartCount;
+        }
+
+        @Override
+        public boolean hasNext() throws FileUploadException, IOException {
+            if (!delegate.hasNext()) {
+                return false;
+            }
+            if (partCount >= maxPartCount) {
+                throw new FileCountLimitExceededException(String.format(
+                        "The request has more than the maximum permitted %d parts (%s)",
+                        maxPartCount, NinjaConstant.UPLOADS_MAX_PART_COUNT), maxPartCount);
+            }
+            return true;
+        }
+
+        @Override
+        public FileItemStream next() throws FileUploadException, IOException {
+            if (!hasNext()) {
+                throw new NoSuchElementException();
+            }
+            FileItemStream item = delegate.next();
+            partCount++;
+            return item;
         }
     }
 }

@@ -273,6 +273,62 @@ public class SessionImplTest {
     }
 
     @Test
+    public void sessionCookieIsSameSiteLaxByDefault() {
+        assertEquals(Cookie.SameSite.LAX, savedSessionCookie().getSameSite());
+    }
+
+    @Test
+    public void sessionCookieUsesConfiguredSameSite() {
+        when(ninjaProperties.get(NinjaConstant.sessionSameSite)).thenReturn(" strict ");
+
+        assertEquals(Cookie.SameSite.STRICT, savedSessionCookie().getSameSite());
+    }
+
+    @Test
+    public void sessionCookieIsSameSiteLaxWhenConfiguredBlank() {
+        when(ninjaProperties.get(NinjaConstant.sessionSameSite)).thenReturn("  ");
+
+        assertEquals(Cookie.SameSite.LAX, savedSessionCookie().getSameSite());
+    }
+
+    @Test
+    public void sessionCookieHasNoSameSiteWhenConfiguredOff() {
+        when(ninjaProperties.get(NinjaConstant.sessionSameSite)).thenReturn("Off");
+
+        assertNull(savedSessionCookie().getSameSite());
+    }
+
+    @Test
+    public void clearedSessionCookieKeepsSameSite() {
+        when(context.hasCookie("NINJA_SESSION")).thenReturn(true);
+        Session sessionCookie = createNewSession();
+        sessionCookie.init(context);
+        sessionCookie.clear();
+
+        sessionCookie.save(context);
+
+        verify(context).addCookie(cookieCaptor.capture());
+        assertEquals(0, cookieCaptor.getValue().getMaxAge());
+        assertEquals(Cookie.SameSite.LAX, cookieCaptor.getValue().getSameSite());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void unknownSameSiteValueIsRejected() {
+        when(ninjaProperties.get(NinjaConstant.sessionSameSite)).thenReturn("Laxx");
+
+        createNewSession();
+    }
+
+    private Cookie savedSessionCookie() {
+        Session sessionCookie = createNewSession();
+        sessionCookie.init(context);
+        sessionCookie.put("hello", "session!");
+        sessionCookie.save(context);
+        verify(context).addCookie(cookieCaptor.capture());
+        return cookieCaptor.getValue();
+    }
+
+    @Test
     public void testThatCookieSavingAndInitingWorks() {
 
         Session sessionCookie = createNewSession();

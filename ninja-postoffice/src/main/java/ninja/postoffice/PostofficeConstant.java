@@ -37,4 +37,16 @@ public interface PostofficeConstant {
 
     public static final String smtpDebug = "smtp.debug";
 
+    /**
+     * Whether to check that the SMTP server certificate is issued for smtp.host. Defaults to true.
+     */
+    String smtpSslCheckServerIdentity = "smtp.ssl.checkserveridentity";
+
+    /**
+     * Whether prod mode may send smtp.user and smtp.password over a connection that is not
+     * guaranteed to be encrypted, that is without smtp.ssl or smtp.starttls.required. Defaults
+     * to false.
+     */
+    String smtpPlaintextAuthAllowed = "smtp.auth.plaintext.allowed";
+
 }

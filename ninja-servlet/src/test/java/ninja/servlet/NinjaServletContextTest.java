@@ -23,7 +23,9 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -258,7 +260,19 @@ public class NinjaServletContextTest {
         assertThat(resultCookie.getSecure(), equalTo(false));
         assertThat(resultCookie.getMaxAge(), equalTo(-1));
     }
-    
+
+    @Test
+    public void addCookieWithSameSiteWritesSetCookieHeader() {
+        Cookie cookie = Cookie.builder("cookie", "yummy").setHttpOnly(true).setSameSite(Cookie.SameSite.LAX).build();
+        context.init(servletContext, httpServletRequest, httpServletResponse);
+
+        context.addCookie(cookie);
+
+        verify(httpServletResponse).addHeader("Set-Cookie", "cookie=yummy; Path=/; HttpOnly; SameSite=Lax");
+        verify(httpServletResponse).setHeader("Expires", "Thu, 01 Jan 1970 00:00:00 GMT");
+        verify(httpServletResponse, never()).addCookie(any(javax.servlet.http.Cookie.class));
+    }
+
     @Test
     public void testUnsetCookieViaContext() {
         Cookie cookie = Cookie.builder("cookie", "yummy").setDomain("domain").build();
@@ -970,8 +984,7 @@ public class NinjaServletContextTest {
 
         when(httpServletRequest.getContentType()).thenReturn("multipart/form-data; boundary=----Ninja");
         when(httpServletRequest.getMethod()).thenReturn("POST");
-        when(ninjaProperties.getIntegerWithDefault(NinjaConstant.UPLOADS_MAX_FILE_SIZE, -1)).thenReturn(1024);
-        when(ninjaProperties.getIntegerWithDefault(NinjaConstant.UPLOADS_MAX_TOTAL_SIZE, -1)).thenReturn(1024);
+        stubUploadLimits();
 
         when(httpServletRequest.getInputStream()).thenReturn(sis);
 
@@ -993,14 +1006,18 @@ public class NinjaServletContextTest {
 
         when(httpServletRequest.getContentType()).thenReturn("multipart/form-data; boundary=----Ninja");
         when(httpServletRequest.getMethod()).thenReturn("POST");
-        when(ninjaProperties.getIntegerWithDefault(NinjaConstant.UPLOADS_MAX_FILE_SIZE, -1)).thenReturn(1024);
-        when(ninjaProperties.getIntegerWithDefault(NinjaConstant.UPLOADS_MAX_TOTAL_SIZE, -1)).thenReturn(1024);
+        stubUploadLimits();
 
         when(httpServletRequest.getInputStream()).thenReturn(sis);
 
         context.init(servletContext, httpServletRequest, httpServletResponse);
 
         assertEquals("Joe owes €100.", context.getParameter("field1"));
+    }
+
+    private void stubUploadLimits() {
+        when(ninjaProperties.get(NinjaConstant.UPLOADS_MAX_FILE_SIZE)).thenReturn("1024");
+        when(ninjaProperties.get(NinjaConstant.UPLOADS_MAX_TOTAL_SIZE)).thenReturn("1024");
     }
 
     private ServletInputStream createHttpServletRequestInputStream(byte[] bytes) throws UnsupportedEncodingException {

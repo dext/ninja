@@ -77,6 +77,22 @@ public interface NinjaConstant {
     String NINJA_STRICT_ARGUMENT_EXTRACTORS = "ninja.strict_argument_extractors";
 
     /**
+     * In prod mode the {@code error} field of the rendered {@code Message} holds
+     * the generic text of the error type instead of the exception message. Set
+     * this to true to let the message of a {@code BadRequestException},
+     * {@code ForbiddenRequestException} or {@code RequestNotFoundException}
+     * reach the client in prod mode, translated if it is an i18n key. Only do
+     * that if every such exception in the application carries a message
+     * written for the client.
+     * <p>
+     * The message of any other exception (a 500) never reaches the client in prod mode.
+     * Dev and test mode always show the exception message.
+     * <p>
+     * Default is false.
+     */
+    String NINJA_ERRORS_SHOW_CLIENT_ERROR_MESSAGES = "ninja.errors.show_client_error_messages";
+
+    /**
      * Comma separated list in application.conf. Determines which languages are
      * loaded for the application.
      * 
@@ -157,6 +173,17 @@ public interface NinjaConstant {
      * (XSS).
      */
     final String sessionHttpOnly = "application.session.http_only";
+
+    /**
+     * The SameSite attribute of the session cookie: "Lax" (the default, also
+     * used when the value is blank), "Strict", "None" or "off". With Lax the
+     * browser does not send the session cookie on a form POST that another
+     * site starts. It still sends it on a GET when the user follows a link,
+     * and on any request from a sibling subdomain, so routes that change
+     * state still need an anti-forgery token (AuthenticityFilter). "off"
+     * sends no SameSite attribute and leaves the choice to the browser.
+     */
+    String sessionSameSite = "application.session.same_site";
     
     // /////////////////////////////////////////////////
     // Diagnostic mode - extension to dev mode where
@@ -265,12 +292,37 @@ public interface NinjaConstant {
     final String UPLOADS_MAX_FILE_SIZE = "uploads.max_file_size";
 
     /**
-     * The maximum allowed size of a complete request, i.e. size of all uploaded
-     * files.
+     * The maximum allowed size of a complete multipart request body, files and
+     * form fields together. Defaults to {@link #UPLOADS_MAX_TOTAL_SIZE_DEFAULT}.
+     * Set it to -1 for no limit.
      *
      * @see org.apache.commons.fileupload.FileUploadBase#sizeMax
      */
     final String UPLOADS_MAX_TOTAL_SIZE = "uploads.max_total_size";
+
+    int UPLOADS_MAX_TOTAL_SIZE_DEFAULT = 1024 * 1024 * 1024;
+
+    /**
+     * The maximum number of parts, files and form fields together, in one
+     * multipart request. Defaults to {@link #UPLOADS_MAX_PART_COUNT_DEFAULT}.
+     * Set it to -1 for no limit.
+     */
+    String UPLOADS_MAX_PART_COUNT = "uploads.max_part_count";
+
+    int UPLOADS_MAX_PART_COUNT_DEFAULT = 1000;
+
+    /**
+     * The maximum size in bytes of all form fields of one multipart request
+     * together, counted before they are decoded to strings. Files are not
+     * counted. It applies when Ninja reads the form itself, which it does when
+     * a {@link ninja.uploads.FileItemProvider} other than NoFileItemProvider is
+     * in use; it does not apply to code that reads the parts from
+     * getFileItemIterator() by hand. Defaults to
+     * {@link #UPLOADS_MAX_TOTAL_FIELD_SIZE_DEFAULT}. Set it to -1 for no limit.
+     */
+    String UPLOADS_MAX_TOTAL_FIELD_SIZE = "uploads.max_total_field_size";
+
+    int UPLOADS_MAX_TOTAL_FIELD_SIZE_DEFAULT = 10 * 1024 * 1024;
 
     /**
      * Directory where uploaded files are saved. Defaults to system's temporary

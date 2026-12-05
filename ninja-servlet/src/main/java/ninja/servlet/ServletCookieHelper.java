@@ -16,9 +16,15 @@
 
 package ninja.servlet;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
 import javax.servlet.http.Cookie;
 import javax.validation.constraints.NotNull;
 
+import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -101,6 +107,96 @@ public class ServletCookieHelper {
         
         
         return ninjaCookieBuilder.build();
+    }
+
+    private static final DateTimeFormatter EXPIRES_FORMAT = DateTimeFormatter
+            .ofPattern("EEE, dd-MMM-yyyy HH:mm:ss 'GMT'", Locale.US)
+            .withZone(ZoneOffset.UTC);
+
+    private static final String COOKIE_NAME_SEPARATORS = "()<>@,;:\\\"/[]?={}";
+
+    /**
+     * Builds a Set-Cookie header value for a cookie that carries a SameSite
+     * attribute, which javax.servlet.http.Cookie cannot express. The format
+     * is the one Jetty 9.4 writes for a servlet cookie, plus the SameSite
+     * attribute: the same attribute order and the same old "dd-MMM-yyyy"
+     * Expires date, which browsers accept alongside the rfc1123 date. The
+     * comment is dropped, as RFC 6265 has no Comment attribute.
+     *
+     * @throws IllegalArgumentException if the cookie has no SameSite attribute,
+     *         or if its name, value, path or domain contains characters that
+     *         are not allowed in a Set-Cookie header
+     */
+    @NullMarked
+    static String toSetCookieHeader(ninja.Cookie cookie, long nowMillis) {
+        ninja.Cookie.SameSite sameSite = cookie.getSameSite();
+        if (sameSite == null) {
+            throw new IllegalArgumentException("Cookie " + cookie.getName() + " has no SameSite attribute");
+        }
+        String name = cookie.getName();
+        String value = cookie.getValue() == null ? "" : cookie.getValue();
+        checkCookieName(name);
+        checkCookieValue(name, value);
+
+        StringBuilder header = new StringBuilder();
+        header.append(name).append('=').append(value);
+        if (cookie.getPath() != null && !cookie.getPath().isEmpty()) {
+            checkAttributeValue(name, "Path", cookie.getPath());
+            header.append("; Path=").append(cookie.getPath());
+        }
+        if (cookie.getDomain() != null && !cookie.getDomain().isEmpty()) {
+            checkAttributeValue(name, "Domain", cookie.getDomain());
+            header.append("; Domain=").append(cookie.getDomain());
+        }
+        if (cookie.getMaxAge() >= 0) {
+            long expiresMillis = cookie.getMaxAge() == 0 ? 0L : nowMillis + cookie.getMaxAge() * 1000L;
+            header.append("; Expires=").append(EXPIRES_FORMAT.format(Instant.ofEpochMilli(expiresMillis)));
+            header.append("; Max-Age=").append(cookie.getMaxAge());
+        }
+        if (cookie.isSecure()) {
+            header.append("; Secure");
+        }
+        if (cookie.isHttpOnly()) {
+            header.append("; HttpOnly");
+        }
+        header.append("; SameSite=").append(sameSite.getAttributeValue());
+        return header.toString();
+    }
+
+    @NullMarked
+    private static void checkCookieName(String name) {
+        if (name.isEmpty()) {
+            throw new IllegalArgumentException("Cookie name must not be empty");
+        }
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c <= 0x20 || c >= 0x7f || COOKIE_NAME_SEPARATORS.indexOf(c) >= 0) {
+                throw new IllegalArgumentException("Invalid character in cookie name " + name);
+            }
+        }
+    }
+
+    /**
+     * Allows only the cookie-octet characters of RFC 6265 section 4.1.1.
+     */
+    @NullMarked
+    private static void checkCookieValue(String name, String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c <= 0x20 || c >= 0x7f || c == '"' || c == ',' || c == ';' || c == '\\') {
+                throw new IllegalArgumentException("Invalid character in value of cookie " + name);
+            }
+        }
+    }
+
+    @NullMarked
+    private static void checkAttributeValue(String name, String attribute, String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < 0x20 || c >= 0x7f || c == ';') {
+                throw new IllegalArgumentException("Invalid character in " + attribute + " of cookie " + name);
+            }
+        }
     }
 
     public static void setHttpOnly(Cookie cookie) {
