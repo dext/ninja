@@ -265,12 +265,37 @@ public interface NinjaConstant {
     final String UPLOADS_MAX_FILE_SIZE = "uploads.max_file_size";
 
     /**
-     * The maximum allowed size of a complete request, i.e. size of all uploaded
-     * files.
+     * The maximum allowed size of a complete multipart request body, files and
+     * form fields together. Defaults to {@link #UPLOADS_MAX_TOTAL_SIZE_DEFAULT}.
+     * Set it to -1 for no limit.
      *
      * @see org.apache.commons.fileupload.FileUploadBase#sizeMax
      */
     final String UPLOADS_MAX_TOTAL_SIZE = "uploads.max_total_size";
+
+    int UPLOADS_MAX_TOTAL_SIZE_DEFAULT = 1024 * 1024 * 1024;
+
+    /**
+     * The maximum number of parts, files and form fields together, in one
+     * multipart request. Defaults to {@link #UPLOADS_MAX_PART_COUNT_DEFAULT}.
+     * Set it to -1 for no limit.
+     */
+    String UPLOADS_MAX_PART_COUNT = "uploads.max_part_count";
+
+    int UPLOADS_MAX_PART_COUNT_DEFAULT = 1000;
+
+    /**
+     * The maximum size in bytes of all form fields of one multipart request
+     * together, counted before they are decoded to strings. Files are not
+     * counted. It applies when Ninja reads the form itself, which it does when
+     * a {@link ninja.uploads.FileItemProvider} other than NoFileItemProvider is
+     * in use; it does not apply to code that reads the parts from
+     * getFileItemIterator() by hand. Defaults to
+     * {@link #UPLOADS_MAX_TOTAL_FIELD_SIZE_DEFAULT}. Set it to -1 for no limit.
+     */
+    String UPLOADS_MAX_TOTAL_FIELD_SIZE = "uploads.max_total_field_size";
+
+    int UPLOADS_MAX_TOTAL_FIELD_SIZE_DEFAULT = 10 * 1024 * 1024;
 
     /**
      * Directory where uploaded files are saved. Defaults to system's temporary

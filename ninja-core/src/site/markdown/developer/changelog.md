@@ -7,6 +7,11 @@ Version 7.0.0-dext.4 (internal Dext build of 7.0.0)
 * 2026-12-05 Form and multipart body binding no longer writes static, synthetic, final or transient fields, and a
   nested object that cannot be instantiated no longer replaces the field's existing value with null. A form
   parameter named `_ebean_props` could replace the Ebean enhancer's class-wide property array (georgigm)
+* 2026-12-05 Multipart parsing is bounded by default: at most 1000 parts (uploads.max_part_count), 10 MiB of
+  form fields held in memory (uploads.max_total_field_size) and 1 GiB per request (uploads.max_total_size).
+  A request over a limit fails instead of exhausting heap or temp disk. Set a property to -1 to turn its
+  limit off. These upload properties are now read as longs, and a value that is not a whole number fails the
+  request instead of being ignored (georgigm)
 
 Version 7.0.0-dext.1 (internal Dext build of 7.0.0)
 ====================================================

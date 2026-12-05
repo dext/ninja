@@ -970,8 +970,7 @@ public class NinjaServletContextTest {
 
         when(httpServletRequest.getContentType()).thenReturn("multipart/form-data; boundary=----Ninja");
         when(httpServletRequest.getMethod()).thenReturn("POST");
-        when(ninjaProperties.getIntegerWithDefault(NinjaConstant.UPLOADS_MAX_FILE_SIZE, -1)).thenReturn(1024);
-        when(ninjaProperties.getIntegerWithDefault(NinjaConstant.UPLOADS_MAX_TOTAL_SIZE, -1)).thenReturn(1024);
+        stubUploadLimits();
 
         when(httpServletRequest.getInputStream()).thenReturn(sis);
 
@@ -993,14 +992,18 @@ public class NinjaServletContextTest {
 
         when(httpServletRequest.getContentType()).thenReturn("multipart/form-data; boundary=----Ninja");
         when(httpServletRequest.getMethod()).thenReturn("POST");
-        when(ninjaProperties.getIntegerWithDefault(NinjaConstant.UPLOADS_MAX_FILE_SIZE, -1)).thenReturn(1024);
-        when(ninjaProperties.getIntegerWithDefault(NinjaConstant.UPLOADS_MAX_TOTAL_SIZE, -1)).thenReturn(1024);
+        stubUploadLimits();
 
         when(httpServletRequest.getInputStream()).thenReturn(sis);
 
         context.init(servletContext, httpServletRequest, httpServletResponse);
 
         assertEquals("Joe owes €100.", context.getParameter("field1"));
+    }
+
+    private void stubUploadLimits() {
+        when(ninjaProperties.get(NinjaConstant.UPLOADS_MAX_FILE_SIZE)).thenReturn("1024");
+        when(ninjaProperties.get(NinjaConstant.UPLOADS_MAX_TOTAL_SIZE)).thenReturn("1024");
     }
 
     private ServletInputStream createHttpServletRequestInputStream(byte[] bytes) throws UnsupportedEncodingException {
