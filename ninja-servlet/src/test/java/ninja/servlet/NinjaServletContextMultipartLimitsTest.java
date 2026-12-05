@@ -17,6 +17,10 @@
 package ninja.servlet;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static ninja.servlet.MultipartBodies.closing;
+import static ninja.servlet.MultipartBodies.filePart;
+import static ninja.servlet.MultipartBodies.formPart;
+import static ninja.servlet.MultipartBodies.servletInputStream;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -25,7 +29,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -35,9 +38,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
-import javax.servlet.ReadListener;
 import javax.servlet.ServletContext;
-import javax.servlet.ServletInputStream;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -78,8 +79,6 @@ import com.google.inject.Injector;
  */
 @RunWith(MockitoJUnitRunner.class)
 public class NinjaServletContextMultipartLimitsTest {
-    private static final String BOUNDARY = "----NinjaBoundary";
-
     private static final int MIB = 1024 * 1024;
 
     @Mock
@@ -269,7 +268,7 @@ public class NinjaServletContextMultipartLimitsTest {
         when(httpServletRequest.getContextPath()).thenReturn("");
         when(httpServletRequest.getRequestURI()).thenReturn("/");
         when(httpServletRequest.getMethod()).thenReturn("POST");
-        when(httpServletRequest.getContentType()).thenReturn("multipart/form-data; boundary=" + BOUNDARY);
+        when(httpServletRequest.getContentType()).thenReturn(MultipartBodies.CONTENT_TYPE);
         lenient().when(httpServletRequest.getContentLength()).thenReturn(body.length);
         lenient().when(httpServletRequest.getInputStream()).thenReturn(servletInputStream(body, bytesRead));
 
@@ -298,62 +297,6 @@ public class NinjaServletContextMultipartLimitsTest {
             return e;
         }
         throw new AssertionError("Expected the multipart request to be refused");
-    }
-
-    private static String formPart(String name, String value) {
-        return "--" + BOUNDARY + "\r\n"
-                + "Content-Disposition: form-data; name=\"" + name + "\"\r\n"
-                + "\r\n"
-                + value + "\r\n";
-    }
-
-    private static String filePart(String name, String fileName, String content) {
-        return "--" + BOUNDARY + "\r\n"
-                + "Content-Disposition: form-data; name=\"" + name + "\"; filename=\"" + fileName + "\"\r\n"
-                + "Content-Type: text/plain\r\n"
-                + "\r\n"
-                + content + "\r\n";
-    }
-
-    private static String closing() {
-        return "--" + BOUNDARY + "--\r\n";
-    }
-
-    private static ServletInputStream servletInputStream(byte[] bytes, AtomicLong bytesRead) {
-        ByteArrayInputStream in = new ByteArrayInputStream(bytes);
-        return new ServletInputStream() {
-            @Override
-            public boolean isFinished() {
-                return in.available() == 0;
-            }
-
-            @Override
-            public boolean isReady() {
-                return true;
-            }
-
-            @Override
-            public void setReadListener(ReadListener readListener) {
-            }
-
-            @Override
-            public int read() {
-                int b = in.read();
-                if (b >= 0) {
-                    bytesRead.incrementAndGet();
-                }
-                return b;
-            }
-
-            @Override
-            public int read(byte[] b, int off, int len) {
-                int n = in.read(b, off, len);
-                if (n > 0) {
-                    bytesRead.addAndGet(n);
-                }
-                return n;
-            }
-        };
     }
 
     /**

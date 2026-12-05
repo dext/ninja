@@ -23,6 +23,9 @@ Version 7.0.0-dext.4 (internal Dext build of 7.0.0)
   BadRequestException, ForbiddenRequestException and RequestNotFoundException.
   Exception text is no longer parsed as a MessageFormat pattern, so braces or quotes in it no
   longer make the error handler throw (georgigm)
+* 2026-12-05 A multipart request whose parse fails no longer leaves uploaded files in uploads.temp_folder.
+  The file items created before the failure are cleaned up, and DiskFileItemProvider deletes its temp file
+  when the copy fails, for example on a truncated body or a file over uploads.max_file_size (georgigm)
 
 Version 7.0.0-dext.1 (internal Dext build of 7.0.0)
 ====================================================

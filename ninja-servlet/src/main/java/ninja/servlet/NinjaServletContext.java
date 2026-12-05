@@ -581,6 +581,7 @@ public class NinjaServletContext extends AbstractContext {
         long maxTotalFieldSize = getUploadLimit(
                 NinjaConstant.UPLOADS_MAX_TOTAL_FIELD_SIZE, NinjaConstant.UPLOADS_MAX_TOTAL_FIELD_SIZE_DEFAULT);
         long totalFieldSize = 0;
+        boolean parsed = false;
 
         // This is the iterator we can use to iterate over the contents of the request.
         try {
@@ -622,8 +623,14 @@ public class NinjaServletContext extends AbstractContext {
                     fileMap.put(item.getFieldName(), fileItem);
                 }
             }
+            parsed = true;
         } catch (FileUploadException | IOException e) {
             throw new RuntimeException("Failed to parse multipart request data", e);
+        } finally {
+            if (!parsed) {
+                // fileFieldsMap is never set when the parse fails, so cleanup() cannot reach these items.
+                cleanupFileItems(fileMap.values());
+            }
         }
 
         // convert both multimap<K,V> to map<K,List<V>>
@@ -645,6 +652,21 @@ public class NinjaServletContext extends AbstractContext {
             return ByteStreams.toByteArray(in);
         }
         return ByteStreams.toByteArray(ByteStreams.limit(in, maxSize + 1));
+    }
+
+    /**
+     * Cleans up every file item, so that one failing cleanup does not leave the other items behind or,
+     * after a failed parse, hide the parse error.
+     */
+    @NullMarked
+    private static void cleanupFileItems(Collection<FileItem> fileItems) {
+        for (FileItem fileItem : fileItems) {
+            try {
+                fileItem.cleanup();
+            } catch (RuntimeException e) {
+                logger.warn("Failed to clean up an uploaded file", e);
+            }
+        }
     }
 
     /**
@@ -674,12 +696,9 @@ public class NinjaServletContext extends AbstractContext {
     
     @Override
     public void cleanup() {
-        // call cleanup on all file items
         if (fileFieldsMap != null) {
-            for (List<FileItem> files: fileFieldsMap.values()) {
-                for (FileItem file: files) {
-                    file.cleanup();
-                }
+            for (List<FileItem> files : fileFieldsMap.values()) {
+                cleanupFileItems(files);
             }
         }
     }
