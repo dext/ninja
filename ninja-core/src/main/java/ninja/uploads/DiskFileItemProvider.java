@@ -21,14 +21,27 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.channels.Channels;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.SecureRandom;
+import java.util.EnumSet;
+import java.util.Set;
 
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
 
 import org.apache.commons.fileupload.FileItemHeaders;
 import org.apache.commons.fileupload.FileItemStream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
@@ -39,13 +52,26 @@ import com.google.inject.Singleton;
  * and can be changed using "uploads.temp_folder" ninja property.
  * <br><br>
  * Temporary files are automatically deleted at the end or the request.
+ * <br><br>
+ * On POSIX file systems each temporary file is readable and writable by its owner
+ * only, and a folder this provider has to create is accessible to its owner only.
+ * An existing folder keeps its permissions.
  * 
  * @author Christian Bourgeois
  *
  */
 @Singleton
 public class DiskFileItemProvider implements FileItemProvider {
-    
+
+    private static final Logger logger = LoggerFactory.getLogger(DiskFileItemProvider.class);
+
+    private static final SecureRandom random = new SecureRandom();
+
+    private static final Set<StandardOpenOption> CREATE_NEW_FOR_WRITING =
+        EnumSet.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+
+    private final boolean posix = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
+
     private File tmpFolder;
 
     @Inject
@@ -56,7 +82,13 @@ public class DiskFileItemProvider implements FileItemProvider {
         }
         this.tmpFolder = new File(tempName);
         if (!tmpFolder.exists()) {
-            tmpFolder.mkdirs();
+            try {
+                Files.createDirectories(tmpFolder.toPath(), ownerOnly("rwx------"));
+            } catch (IOException | InvalidPathException e) {
+                // Guice creates this singleton eagerly in prod, so throwing would stop applications that never
+                // upload. Each upload fails with its own error instead.
+                logger.warn("Failed to create uploads temp folder {}", tmpFolder, e);
+            }
         }
     }
     
@@ -68,18 +100,19 @@ public class DiskFileItemProvider implements FileItemProvider {
         final String contentType = item.getContentType();
         final FileItemHeaders headers = item.getHeaders();
 
-        final File file;
+        final SpoolFile spool;
         try {
-            file = File.createTempFile("nju", null, tmpFolder);
+            spool = createSpoolFile();
         } catch (IOException e) {
             throw new RuntimeException("Failed to create temporary uploaded file on disk", e);
         }
+        final File file = spool.file();
 
         // The caller never gets a FileItem when the copy fails, so nobody else can delete the file.
         boolean copied = false;
         try {
-            try (InputStream is = item.openStream()) {
-                Files.copy(is, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            try (OutputStream os = spool.out(); InputStream is = item.openStream()) {
+                is.transferTo(os);
             }
             copied = true;
         } catch (IOException e) {
@@ -125,6 +158,32 @@ public class DiskFileItemProvider implements FileItemProvider {
             }
         };
 
+    }
+
+    private record SpoolFile(File file, OutputStream out) {}
+
+    /**
+     * Creates and opens the file in one exclusive call. Opening the path a second time would follow
+     * whatever another account with write access to the folder put there in the meantime, a symlink
+     * included.
+     */
+    private SpoolFile createSpoolFile() throws IOException {
+        while (true) {
+            Path path = tmpFolder.toPath().resolve("nju" + Long.toUnsignedString(random.nextLong()) + ".tmp");
+            try {
+                OutputStream out = Channels.newOutputStream(
+                    Files.newByteChannel(path, CREATE_NEW_FOR_WRITING, ownerOnly("rw-------")));
+                return new SpoolFile(path.toFile(), out);
+            } catch (FileAlreadyExistsException e) {
+                // name taken, draw another
+            }
+        }
+    }
+
+    private FileAttribute<?>[] ownerOnly(String permissions) {
+        return posix
+            ? new FileAttribute<?>[] {PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(permissions))}
+            : new FileAttribute<?>[0];
     }
 
 }
