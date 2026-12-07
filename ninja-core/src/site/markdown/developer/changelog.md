@@ -1,3 +1,15 @@
+Version 7.0.0-dext.5 (internal Dext build of 7.0.0)
+====================================================
+
+* 2026-12-07 On POSIX file systems DiskFileItemProvider writes each upload into a temp file that only the
+  application's OS account can read and write (it was 0644 under the usual 022 umask, so other local accounts
+  could read uploads while the request ran). The file is created and opened in one exclusive step, so the
+  upload is never written through a symlink or into a file another account put in its place. A file the
+  application moves or copies out of uploads.temp_folder keeps the owner-only mode. When the provider has to
+  create uploads.temp_folder, that folder and any missing parent folders are owner-only too; an existing
+  folder keeps its permissions. As before, a folder that cannot be created does not stop startup; only
+  uploads fail (georgigm)
+
 Version 7.0.0-dext.4 (internal Dext build of 7.0.0)
 ====================================================
 
