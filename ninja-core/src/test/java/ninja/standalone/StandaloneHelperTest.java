@@ -17,86 +17,80 @@
 package ninja.standalone;
 
 import java.net.URI;
-import java.util.ArrayList;
 import java.util.List;
 import javax.net.ssl.SSLContext;
 import ninja.utils.ForwardingServiceLoader;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
 import static org.hamcrest.CoreMatchers.containsString;
-import static org.hamcrest.CoreMatchers.instanceOf;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.nullValue;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
-import org.junit.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-public class StandaloneHelperTest {
+class StandaloneHelperTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"/mycontext", "/mycontext/hello"})
+    void acceptsAValidContextPath(String contextPath) {
+        assertDoesNotThrow(() -> StandaloneHelper.checkContextPath(contextPath));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"mycontext", "/mycontext/"})
+    void contextPathMustStartButNotEndWithASlash(String contextPath) {
+        assertThrows(IllegalArgumentException.class, () -> StandaloneHelper.checkContextPath(contextPath));
+    }
 
     @Test
-    public void checkContextPath() {
-        StandaloneHelper.checkContextPath("/mycontext");
-        StandaloneHelper.checkContextPath("/mycontext/hello");
-    }
-    
-    @Test(expected=IllegalArgumentException.class)
-    public void contextPathMustStartWithForwardSlash() {
-        StandaloneHelper.checkContextPath("mycontext");
-    }
-    
-    @Test(expected=IllegalArgumentException.class)
-    public void contextPathMayNotEndWithForwardSlash() {
-        StandaloneHelper.checkContextPath("/mycontext/");
-    }
-    
-    @Test
-    public void createDevelopmentSSLContext() throws Exception {
+    void createDevelopmentSSLContext() throws Exception {
         URI keystoreUri = new URI(Standalone.DEFAULT_DEV_NINJA_SSL_KEYSTORE_URI);
         char[] keystorePassword = Standalone.DEFAULT_DEV_NINJA_SSL_KEYSTORE_PASSWORD.toCharArray();
         URI truststoreUri = new URI(Standalone.DEFAULT_DEV_NINJA_SSL_TRUSTSTORE_URI);
         char[] truststorePassword = Standalone.DEFAULT_DEV_NINJA_SSL_TRUSTSTORE_PASSWORD.toCharArray();
-        
+
         SSLContext sslContext
             = StandaloneHelper.createSSLContext(keystoreUri, keystorePassword, truststoreUri, truststorePassword);
-        
+
         assertThat(sslContext, is(not(nullValue())));
     }
-    
+
     @Test
-    public void resolveStandaloneClass() throws Exception {
-        Class<? extends Standalone> resolvedStandaloneClass;
-        
-        try {
-            // try to resolve system property
-            StandaloneHelper.resolveStandaloneClass("sys_prop_does_not_exist", null, null);
-            fail();
-        } catch (Exception e) {
-            assertThat(e.getMessage(), containsString("sys_prop_does_not_exist"));
-        }
-        
-        // try to find using META-INF/services
-        // mock the service loader
-        ForwardingServiceLoader<Standalone> serviceLoader
-            = mock(ForwardingServiceLoader.class);
+    void unknownClassInTheSystemPropertyFails() {
+        Exception e = assertThrows(Exception.class,
+                () -> StandaloneHelper.resolveStandaloneClass("sys_prop_does_not_exist", null, null));
 
-        List<Standalone> standalones = new ArrayList<>();
-        standalones.add(new MockStandalone());
-        when(serviceLoader.iterator()).thenReturn(standalones.iterator());
-
-        resolvedStandaloneClass = StandaloneHelper.resolveStandaloneClass(null, serviceLoader, "default_does_not_exist");
-       
-        assertThat(resolvedStandaloneClass.newInstance(), instanceOf(MockStandalone.class));
-        
-        try {
-            // try to resolve using default
-            when(serviceLoader.iterator()).thenReturn(new ArrayList<Standalone>().iterator());
-            StandaloneHelper.resolveStandaloneClass(null, serviceLoader, "default_does_not_exist");
-            fail();
-        } catch (Exception e) {
-            assertThat(e.getMessage(), containsString("default_does_not_exist"));
-        }
-        
+        assertThat(e.getMessage(), containsString("sys_prop_does_not_exist"));
     }
-    
+
+    @Test
+    void findsTheClassWithTheServiceLoader() throws Exception {
+        Class<? extends Standalone> resolved =
+                StandaloneHelper.resolveStandaloneClass(null, serviceLoaderWith(new MockStandalone()), "default_does_not_exist");
+
+        assertEquals(MockStandalone.class, resolved);
+    }
+
+    @Test
+    void unknownDefaultClassFails() {
+        ForwardingServiceLoader<Standalone> emptyServiceLoader = serviceLoaderWith();
+
+        Exception e = assertThrows(Exception.class,
+                () -> StandaloneHelper.resolveStandaloneClass(null, emptyServiceLoader, "default_does_not_exist"));
+
+        assertThat(e.getMessage(), containsString("default_does_not_exist"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ForwardingServiceLoader<Standalone> serviceLoaderWith(Standalone... standalones) {
+        ForwardingServiceLoader<Standalone> serviceLoader = mock(ForwardingServiceLoader.class);
+        when(serviceLoader.iterator()).thenReturn(List.of(standalones).iterator());
+        return serviceLoader;
+    }
 }

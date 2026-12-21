@@ -21,81 +21,79 @@ import ninja.Context;
 import ninja.NinjaDefault;
 import ninja.Result;
 import ninja.Results;
-import ninja.utils.NinjaProperties;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.instanceOf;
-import org.hamcrest.core.Is;
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.Mockito;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
-import org.mockito.junit.MockitoJUnitRunner;
 
 /**
  *
  * @author joelauer
  */
-@RunWith(MockitoJUnitRunner.class)
-public class DiagnosticErrorRendererTest {
-    
+@ExtendWith(MockitoExtension.class)
+class DiagnosticErrorRendererTest {
     @Mock
     private Context context;
-    
-    @Test
-    public void buildAndRender401UnauthorizedDiagnosticError() throws Exception {
 
+    @Test
+    void rendersA401() throws Exception {
         when(context.getMethod()).thenReturn("GET");
         when(context.getContextPath()).thenReturn("/");
-        
+
         Result testResult = Results.unauthorized();
-        
-        DiagnosticError de = DiagnosticErrorBuilder.build401UnauthorizedDiagnosticError();
-        
-        Assert.assertEquals(-1, de.getLineNumberOfError());
-        Assert.assertEquals(-1, de.getLineNumberOfSourceLines());
-        Assert.assertNull(de.getThrowable());
-        
-        DiagnosticErrorRenderer renderer = DiagnosticErrorRenderer.build(context, testResult, de);
-        
-        String out = renderer.render();
-        
-        Assert.assertTrue(out.contains("Diagnostic Error"));
-        Assert.assertTrue(out.contains("401"));
-        
-    }
-    
-    @Test
-    public void buildAndRenderDiagnosticErrorWithHTMLEntities() throws Exception {
 
-        NinjaDefault ninja = Mockito.spy(new NinjaDefault());
-        
+        DiagnosticError de = DiagnosticErrorBuilder.build401UnauthorizedDiagnosticError();
+
+        assertEquals(-1, de.getLineNumberOfError());
+        assertEquals(-1, de.getLineNumberOfSourceLines());
+        assertNull(de.getThrowable());
+
+        DiagnosticErrorRenderer renderer = DiagnosticErrorRenderer.build(context, testResult, de);
+
+        String out = renderer.render();
+
+        assertTrue(out.contains("Diagnostic Error"));
+        assertTrue(out.contains("401"));
+    }
+
+    @Test
+    void escapesHtml() throws Exception {
+        NinjaDefault ninja = spy(new NinjaDefault());
+
         doReturn(Boolean.TRUE).when(ninja).isDiagnosticsEnabled();
-        
+
         // build context that will have HTML entites in key spots
-        
+
         when(context.getMethod()).thenReturn("GET");
         when(context.getContextPath()).thenReturn("/");
-        when(context.getAttributes()).thenReturn(ImmutableMap.of("TEST-ATTR", (Object)"Attribute with < > & entities"));
-        
+        when(context.getAttributes()).thenReturn(ImmutableMap.of("TEST-ATTR", (Object) "Attribute with < > & entities"));
+
         Result testResult = ninja.getInternalServerErrorResult(context, new Exception("Exception message with < > & entities"), null);
-        
+
         // renderable in testResult is the DiagnosticError
-        
-        Assert.assertNotNull(testResult);
-        Assert.assertNotNull(testResult.getRenderable());
-        Assert.assertThat(testResult.getRenderable(), instanceOf(DiagnosticError.class));
-        
-        DiagnosticError de = (DiagnosticError)testResult.getRenderable();
-        
+
+        assertNotNull(testResult);
+        assertNotNull(testResult.getRenderable());
+        assertThat(testResult.getRenderable(), instanceOf(DiagnosticError.class));
+
+        DiagnosticError de = (DiagnosticError) testResult.getRenderable();
+
         DiagnosticErrorRenderer renderer = DiagnosticErrorRenderer.build(context, testResult, de);
-        
+
         String out = renderer.render();
 
-        Assert.assertThat(out, containsString("Attribute with &lt; &gt; &amp; entities"));
-        Assert.assertThat(out, containsString("Exception message with &lt; &gt; &amp; entities"));
+        assertThat(out, containsString("Attribute with &lt; &gt; &amp; entities"));
+        assertThat(out, containsString("Exception message with &lt; &gt; &amp; entities"));
     }
-    
 }

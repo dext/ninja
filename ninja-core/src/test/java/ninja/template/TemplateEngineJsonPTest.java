@@ -22,105 +22,87 @@ import ninja.Result;
 import ninja.Results;
 import ninja.utils.NinjaProperties;
 import ninja.utils.ResponseStreams;
-import org.junit.Before;
-import org.junit.Test;
-import org.slf4j.Logger;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.util.Collections;
+import java.util.List;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.mock;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Tests for JSONP render.
  */
-public class TemplateEngineJsonPTest {
-
-    Logger logger;
+@ExtendWith(MockitoExtension.class)
+class TemplateEngineJsonPTest {
+    @Mock
     NinjaProperties properties;
-    Context context;
-    ResponseStreams responseStreams;
-    Result result;
-    ObjectMapper objectMapper;
-    ByteArrayOutputStream outputStream;
 
-    @Before
-    public final void setUp() throws IOException {
-        logger = mock(Logger.class);
-        properties = mock(NinjaProperties.class);
-        context = mock(Context.class);
-        responseStreams = mock(ResponseStreams.class);
-        result = Results.jsonp().render(Collections.singletonList(123));
-        objectMapper = new ObjectMapper();
-        outputStream = new ByteArrayOutputStream();
-        when(properties.getWithDefault("ninja.jsonp.callbackParameter",
-                TemplateEngineJsonP.DEFAULT_CALLBACK_PARAMETER_NAME)).thenReturn("callback");
+    @Mock
+    Context context;
+
+    @Mock
+    ResponseStreams responseStreams;
+
+    @ParameterizedTest(name = "callback parameter {0}")
+    @CsvSource(textBlock = """
+            App.callback, App.callback([123])
+            # missing or not secure
+            ,             onResponse([123])
+            .callback,    onResponse([123])
+            """)
+    void wrapsTheJsonInTheCallback(String callback, String expected) throws IOException {
+        Result result = Results.jsonp().render(List.of(123));
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        when(properties.getWithDefault("ninja.jsonp.callbackParameter", TemplateEngineJsonP.DEFAULT_CALLBACK_PARAMETER_NAME))
+                .thenReturn("callback");
+        when(context.getParameter("callback", TemplateEngineJsonP.DEFAULT_CALLBACK_PARAMETER_VALUE)).thenReturn(callback);
         when(context.finalizeHeaders(result)).thenReturn(responseStreams);
         when(responseStreams.getOutputStream()).thenReturn(outputStream);
-    }
 
-    @Test
-    public void testCorrectFlow() {
-        when(context.getParameter("callback", TemplateEngineJsonP.DEFAULT_CALLBACK_PARAMETER_VALUE)).thenReturn("App.callback");
+        new TemplateEngineJsonP(new ObjectMapper(), properties).invoke(context, result);
 
-        TemplateEngineJsonP jsonpEngine = new TemplateEngineJsonP(objectMapper, properties);
-        jsonpEngine.invoke(context, result);
-
-        String jsonp = new String(outputStream.toByteArray(), UTF_8);
-        assertEquals("App.callback([123])", jsonp);
+        assertEquals(expected, outputStream.toString(UTF_8));
         verify(context).finalizeHeaders(result);
     }
 
-    @Test
-    public void testMissingCallbackVariableFlow() {
-        TemplateEngineJsonP jsonpEngine = new TemplateEngineJsonP(objectMapper, properties);
-        jsonpEngine.invoke(context, result);
-
-        String jsonp = new String(outputStream.toByteArray(), UTF_8);
-        assertEquals(TemplateEngineJsonP.DEFAULT_CALLBACK_PARAMETER_VALUE + "([123])", jsonp);
-        verify(context).finalizeHeaders(result);
+    @ParameterizedTest(name = "{0}: {1}")
+    @CsvSource(textBlock = """
+            simple function,                   onResponse
+            object function,                   MyPath.path
+            longer object function,            MyApp.Path.myCallback123
+            path with numbers,                 MyApp123.Path789.myCallback123
+            complex path,                      Ext.data.JsonP.callback4
+            $ in identity,                     $42.ajaxHandler
+            """)
+    void acceptsASecureCallbackName(String description, String callback) {
+        assertTrue(TemplateEngineJsonP.isThisASecureCallbackName(callback));
     }
 
-    @Test
-    public void testBadCallbackNameFlow() {
-        when(context.getParameter("callback", TemplateEngineJsonP.DEFAULT_CALLBACK_PARAMETER_VALUE)).thenReturn(".callback");
-
-        TemplateEngineJsonP jsonpEngine = new TemplateEngineJsonP(objectMapper, properties);
-        jsonpEngine.invoke(context, result);
-
-        String jsonp = new String(outputStream.toByteArray(), UTF_8);
-        assertEquals(TemplateEngineJsonP.DEFAULT_CALLBACK_PARAMETER_VALUE + "([123])", jsonp);
-        verify(context).finalizeHeaders(result);
-    }
-    
-    @Test
-    public void testIsThisASecureCallbackName() {
-        assertTrue("simple function", TemplateEngineJsonP.isThisASecureCallbackName("onResponse"));
-        assertTrue("object function", TemplateEngineJsonP.isThisASecureCallbackName("MyPath.path"));
-        assertTrue("object function", TemplateEngineJsonP.isThisASecureCallbackName("MyApp.Path.myCallback123"));
-        assertTrue("object function, path with numbers", 
-                TemplateEngineJsonP.isThisASecureCallbackName("MyApp123.Path789.myCallback123"));
-        assertTrue("complex path", TemplateEngineJsonP.isThisASecureCallbackName("Ext.data.JsonP.callback4"));
-        assertTrue("complex path, $ in identity.", TemplateEngineJsonP.isThisASecureCallbackName("$42.ajaxHandler"));
-
-        assertFalse("wrong first character", TemplateEngineJsonP.isThisASecureCallbackName("42$.q"));
-        assertFalse("period in the front, simple", TemplateEngineJsonP.isThisASecureCallbackName(".onResponse"));
-        assertFalse("period in the end, simple", TemplateEngineJsonP.isThisASecureCallbackName("onResponse."));
-        assertFalse("period in the front, object function", TemplateEngineJsonP.isThisASecureCallbackName(".MyPath.path"));
-        assertFalse("period in the end, complex path", TemplateEngineJsonP.isThisASecureCallbackName("MyPath.path.path2."));
-        assertFalse("two subsequent periods", TemplateEngineJsonP.isThisASecureCallbackName("MyPath..path.path2"));
-        assertFalse("function call", TemplateEngineJsonP.isThisASecureCallbackName("alert(document.cookie)"));
-        
-        // Cases not supported by the validator.
-        assertFalse("simple array", TemplateEngineJsonP.isThisASecureCallbackName("somearray[12345]"));
-        assertFalse("unicode characters", TemplateEngineJsonP.isThisASecureCallbackName("\\u0062oo"));
-        assertFalse("unicode characters", TemplateEngineJsonP.isThisASecureCallbackName("\\u0020"));
+    @ParameterizedTest(name = "{0}: {1}")
+    @CsvSource(textBlock = """
+            wrong first character,             42$.q
+            period in the front,               .onResponse
+            period in the end,                 onResponse.
+            period in the front of a path,     .MyPath.path
+            period in the end of a path,       MyPath.path.path2.
+            two subsequent periods,            MyPath..path.path2
+            function call,                     alert(document.cookie)
+            # valid JavaScript that the validator does not support
+            simple array,                      somearray[12345]
+            unicode escape of a letter,        \\u0062oo
+            unicode escape of a space,         \\u0020
+            """)
+    void rejectsAnyOtherCallbackName(String description, String callback) {
+        assertFalse(TemplateEngineJsonP.isThisASecureCallbackName(callback));
     }
 }

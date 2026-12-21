@@ -16,38 +16,32 @@
 
 package example;
 
-import static org.junit.Assert.assertTrue;
 import ninja.NinjaFluentLeniumTest;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyString;
 
-public class ExampleIntegrationTest extends NinjaFluentLeniumTest {
-
+class ExampleIntegrationTest extends NinjaFluentLeniumTest {
     @Test
-    public void testThatStaticAssetsWork() {
-
+    void staticAssetsWork() {
         goTo(getServerAddress() + "/assets/webjars/bootstrap/3.3.4/css/bootstrap.min.css");
 
-        assertTrue(pageSource().contains("Bootstrap"));
-
+        assertThat(pageSource(), containsString("Bootstrap"));
     }
 
     @Test
-    public void testThatInvalidStaticAssetsAreNotFound() {
-
+    void invalidStaticAssetsAreNotFound() {
         goTo(getServerAddress() + "/assets/css/INVALID_FILE");
 
-        assertTrue(pageSource().isEmpty());
-
+        assertThat(pageSource(), emptyString());
     }
 
     @Test
-    public void testIndexRoute() {
-
+    void indexRoute() {
         goTo(getServerAddress());
 
-        assertTrue(pageSource().contains("Integration Test"));
-
+        assertThat(pageSource(), containsString("Integration Test"));
     }
-
 }

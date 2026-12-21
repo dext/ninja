@@ -16,25 +16,26 @@
 
 package ninja.metrics;
 
-import org.aopalliance.intercept.MethodInvocation;
-import org.junit.Before;
-import org.junit.Test;
-import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.MockitoAnnotations;
-
 import com.codahale.metrics.MetricRegistry;
-import com.codahale.metrics.Timer;
 import com.codahale.metrics.Timer.Context;
+import com.codahale.metrics.Timer;
 import com.google.inject.Provider;
+import org.aopalliance.intercept.MethodInvocation;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-public class TimedInterceptorTest {
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
+class TimedInterceptorTest {
     private static class TestObject {
-
         @Timed("timed_test")
         public void timedMethod() {
-
         }
     }
 
@@ -56,27 +57,17 @@ public class TimedInterceptorTest {
     @Mock
     private Context timerContext;
 
-    private TimedInterceptor timedInterceptor;
-
-    @Before
-    public final void setup() throws NoSuchMethodException, SecurityException {
-
-        // configure mocks
-        MockitoAnnotations.initMocks(this);
-        Mockito.when(invocation.getMethod()).thenReturn(TestObject.class.getDeclaredMethod("timedMethod"));
-        Mockito.when(metricsServiceProvider.get()).thenReturn(metricsService);
-        Mockito.when(metricsService.getMetricRegistry()).thenReturn(metricsRegistry);
-        Mockito.when(metricsRegistry.timer(Mockito.anyString())).thenReturn(timer);
-        Mockito.when(timer.time()).thenReturn(timerContext);
-
-        // create object under test
-        timedInterceptor = new TimedInterceptor(metricsServiceProvider);
-    }
-
     @Test
-    public void testStopCalledNotClosed() throws Throwable {
-        timedInterceptor.invoke(invocation);
-        Mockito.verify(timerContext, Mockito.times(1)).stop();
-        Mockito.verify(timerContext, Mockito.times(0)).close();
+    void stopCalledNotClosed() throws Throwable {
+        when(invocation.getMethod()).thenReturn(TestObject.class.getDeclaredMethod("timedMethod"));
+        when(metricsServiceProvider.get()).thenReturn(metricsService);
+        when(metricsService.getMetricRegistry()).thenReturn(metricsRegistry);
+        when(metricsRegistry.timer(anyString())).thenReturn(timer);
+        when(timer.time()).thenReturn(timerContext);
+
+        new TimedInterceptor(metricsServiceProvider).invoke(invocation);
+
+        verify(timerContext).stop();
+        verify(timerContext, never()).close();
     }
 }

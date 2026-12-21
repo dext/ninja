@@ -16,46 +16,44 @@
 
 package ninja.utils;
 
-import static org.junit.Assert.assertEquals;
-
 import java.util.Date;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.CsvSource;
 
-import org.joda.time.DateTime;
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-public class DateUtilImplTest {
+@ParameterizedClass
+@CsvSource(textBlock = """
+        0, 'Thu, 01 Jan 1970 00:00:00 GMT'
+        1346839077523, 'Wed, 05 Sep 2012 09:57:57 GMT'
+        """)
+class DateUtilImplTest {
+    @Parameter(0)
+    long millis;
+
+    @Parameter(1)
+    String httpDate;
 
     @Test
-    public void testFormatForHttpHeaderDate() {
-        //some simple tests:
-        assertEquals("Thu, 01 Jan 1970 00:00:00 GMT", DateUtil.formatForHttpHeader(new Date(0L)));
-        assertEquals("Wed, 05 Sep 2012 09:57:57 GMT", DateUtil.formatForHttpHeader(new Date(1346839077523L)));
+    void formatForHttpHeaderDate() {
+        assertEquals(httpDate, DateUtil.formatForHttpHeader(new Date(millis)));
     }
 
     @Test
-    public void testFormatForHttpHeaderLong() {
-        //some simple tests:
-        assertEquals("Thu, 01 Jan 1970 00:00:00 GMT", DateUtil.formatForHttpHeader(0L));
-        assertEquals("Wed, 05 Sep 2012 09:57:57 GMT", DateUtil.formatForHttpHeader(1346839077523L));
-
+    void formatForHttpHeaderLong() {
+        assertEquals(httpDate, DateUtil.formatForHttpHeader(millis));
     }
-    
+
+    // An HTTP date has no milliseconds. Date.toString() leaves them out as well.
     @Test
-    public void testParseHttpDateFormat() throws Exception {
-        //some simple tests:
-        assertEquals(new Date(0L).toString(), DateUtil.parseHttpDateFormat("Thu, 01 Jan 1970 00:00:00 GMT").toString());
-        assertEquals(new Date(1346839077523L).toString(), DateUtil.parseHttpDateFormat("Wed, 05 Sep 2012 09:57:57 GMT").toString());
-
+    void parseHttpDateFormat() {
+        assertEquals(new Date(millis).toString(), DateUtil.parseHttpDateFormat(httpDate).toString());
     }
-    
-    
+
     @Test
-    public void testParseHttpDateFormatToDateTime() throws Exception {
-        //some simple tests:
-        assertEquals(new DateTime(0L).toDate().toString(), DateUtil.parseHttpDateFormatToDateTime("Thu, 01 Jan 1970 00:00:00 GMT").toDate().toString());
-        assertEquals(new DateTime(1346839077523L).toDate().toString(), DateUtil.parseHttpDateFormatToDateTime("Wed, 05 Sep 2012 09:57:57 GMT").toDate().toString());
-
+    void parseHttpDateFormatToDateTime() {
+        assertEquals(new Date(millis).toString(), DateUtil.parseHttpDateFormatToDateTime(httpDate).toDate().toString());
     }
-    
-    
 }

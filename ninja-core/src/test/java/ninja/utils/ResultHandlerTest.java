@@ -16,34 +16,32 @@
 
 package ninja.utils;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 import java.io.OutputStream;
 import java.io.Writer;
-
 import ninja.Context;
 import ninja.Result;
 import ninja.Results;
 import ninja.template.TemplateEngine;
 import ninja.template.TemplateEngineManager;
-
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 
-@RunWith(MockitoJUnitRunner.class)
-public class ResultHandlerTest {
+import static org.hamcrest.CoreMatchers.equalTo;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
+class ResultHandlerTest {
     @Mock
     private TemplateEngineManager templateEngineManager;
 
@@ -70,28 +68,27 @@ public class ResultHandlerTest {
     @Mock
     private Logger logger;
 
-    @Before
-    public final void init() throws Exception {
+    @BeforeEach
+    void init() throws Exception {
         resultHandler = new ResultHandler(logger, templateEngineManager);
-        when(responseStreams.getOutputStream()).thenReturn(outputStream);
-        when(responseStreams.getWriter()).thenReturn(writer);
-        when(context.finalizeHeaders(any(Result.class)))
+        lenient().when(responseStreams.getOutputStream()).thenReturn(outputStream);
+        lenient().when(responseStreams.getWriter()).thenReturn(writer);
+        lenient().when(context.finalizeHeaders(any(Result.class)))
             .thenReturn(responseStreams);
-        when(templateEngineManager
+        lenient().when(templateEngineManager
             .getTemplateEngineForContentType(Result.APPLICATION_JSON))
             .thenReturn(templateEngine);
-        when(templateEngineManager.getTemplateEngineForContentType(Result.TEXT_HTML))
+        lenient().when(templateEngineManager.getTemplateEngineForContentType(Result.TEXT_HTML))
             .thenReturn(templateEngineHtml);
     }
 
     /**
      * If Cache-Control is not set the no-cache strategy has to be applied.
-     * 
+     *
      * We expect Cache-Control: ... Date: ... Expires: ...
      */
     @Test
-    public void testAddingOfDefaultHeadersWorks() {
-
+    void addingOfDefaultHeadersWorks() {
         Result result = Results.json();
         // just a new object as dummy...
         result.render(new Object());
@@ -111,12 +108,10 @@ public class ResultHandlerTest {
         assertNotNull(result.getHeaders().get(Result.DATE));
         assertEquals(DateUtil.formatForHttpHeader(0L),
                 result.getHeaders().get(Result.EXPIRES));
-
     }
 
     @Test
-    public void testCacheControlDoesNotGetTouchedWhenSet() {
-
+    void cacheControlDoesNotGetTouchedWhenSet() {
         Result result = Results.json();
         // just a simple cache control header:
         result.addHeader(Result.CACHE_CONTROL, "must-revalidate");
@@ -127,14 +122,14 @@ public class ResultHandlerTest {
         resultHandler.handleResult(result, context);
 
         // make sure stuff is there:
-        assertEquals("must-revalidate", 
+        assertEquals("must-revalidate",
             result.getHeaders().get(Result.CACHE_CONTROL));
         assertNull(result.getHeaders().get(Result.DATE));
         assertNull(result.getHeaders().get(Result.EXPIRES));
     }
 
     @Test
-    public void testRenderPlainStringAndSetDefaultContentType() {
+    void renderPlainStringAndSetDefaultContentType() {
         final String toRender = "this is just a plain string";
         Result result = Results.ok();
         result.renderRaw(toRender);
@@ -143,7 +138,7 @@ public class ResultHandlerTest {
     }
 
     @Test
-    public void testContentNegotiation() {
+    void contentNegotiation() {
         when(context.getAcceptContentType()).thenReturn("text/html");
         Result result = Results.ok();
         resultHandler.handleResult(result, context);
@@ -152,7 +147,7 @@ public class ResultHandlerTest {
     }
 
     @Test
-    public void testRenderPlainStringLeavesExplicitlySetContentTypeUntouched() {
+    void renderPlainStringLeavesExplicitlySetContentTypeUntouched() {
         final String toRender = "this is just a plain string";
         final String contentType = "any/contenttype";
         Result result = Results.ok();
@@ -163,7 +158,7 @@ public class ResultHandlerTest {
     }
 
     @Test
-    public void testRenderPictureFromBytes() {
+    void renderPictureFromBytes() {
         final byte[] toRender = new byte[] { 1, 2, 3 };
         final String contentType = "image/png";
         Result result = Results.ok();
@@ -172,29 +167,27 @@ public class ResultHandlerTest {
         resultHandler.handleResult(result, context);
         assertEquals(contentType, result.getContentType());
     }
-    
+
     @Test
-    public void testThatNoHttpBodyWorks() {
-        
+    void noHttpBodyWorks() {
         // make sure that NoHttpBody causes the resulthandler to finalize
         // the context and does not call a tempate render engine.
         Result result = new Result(200);
         result.render(new NoHttpBody());
-        
+
         resultHandler.handleResult(result, context);
         verify(context).finalizeHeaders(result);
-        
     }
-    
+
     @Test
-    public void testThatFallbackContentTypeWorks() {
-        Result result 
+    void fallbackContentTypeWorks() {
+        Result result
             = new Result(200)
                 .fallbackContentType(Result.TEXT_HTML)
                 .contentType(null);
-        
+
         resultHandler.handleResult(result, context);
-        
+
         assertThat(result.getContentType(), equalTo(Result.TEXT_HTML));
     }
 }

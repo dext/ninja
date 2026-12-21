@@ -16,13 +16,13 @@
 
 package ninja;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import ninja.utils.NinjaMode;
 import ninja.utils.NinjaModeHelper;
 import ninja.utils.NinjaPropertiesImpl;
 
-import org.junit.After;
+import org.junit.jupiter.api.AfterEach;
 
 /**
  * NinjaRouterTest had a lot of sideffects. Mainly because Ninja is started in
@@ -68,7 +68,7 @@ public class NinjaRouterTest {
 
     }
     
-    @After
+    @AfterEach
     public final void stopServer() {
         
         if (ninjaBootup != null) {

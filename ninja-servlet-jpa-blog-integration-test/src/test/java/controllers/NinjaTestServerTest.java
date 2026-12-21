@@ -16,60 +16,48 @@
 
 package controllers;
 
-import com.google.common.collect.ImmutableMap;
 import com.google.inject.AbstractModule;
 import dao.ArticleDao;
 import java.util.Map;
 import ninja.utils.NinjaProperties;
 import ninja.utils.NinjaTestServer;
-import org.assertj.core.api.Assertions;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
-public class NinjaTestServerTest {
-    
-    
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+class NinjaTestServerTest {
+    private NinjaTestServer ninjaTestServer;
+
+    @AfterEach
+    void shutdown() {
+        ninjaTestServer.shutdown();
+    }
+
     @Test
-    public void testThatOverrideOfPropertiesWorks() {
-        // given
-        Map<String, String> overrideProperties = ImmutableMap.of(
-                "property.that.should.be.overwritten.programmatically", "hooray!");
-        
-        // when
-        NinjaTestServer ninjaTestServer = NinjaTestServer.builder()
-                .overrideProperties(overrideProperties)
+    void overrideOfPropertiesWorks() {
+        ninjaTestServer = NinjaTestServer.builder()
+                .overrideProperties(Map.of("property.that.should.be.overwritten.programmatically", "hooray!"))
                 .build();
-        
-        // then
+
         NinjaProperties ninjaProperties = ninjaTestServer.getInjector().getInstance(NinjaProperties.class);
-        String actualValue = ninjaProperties.get("property.that.should.be.overwritten.programmatically");
-        
-        Assertions.assertThat(actualValue).isEqualTo("hooray!");
-        
-        ninjaTestServer.shutdown();
+        assertThat(ninjaProperties.get("property.that.should.be.overwritten.programmatically")).isEqualTo("hooray!");
     }
-    
+
     @Test
-    public void testThatOverrideModule_works() {
-        // given
-        ArticleDao mockedArticleDao = Mockito.mock(ArticleDao.class);
-        AbstractModule overrideModule = new AbstractModule() {
-            @Override
-            protected void configure() {
-                bind(ArticleDao.class).toInstance(mockedArticleDao);
-            } 
-        };
+    void overrideModuleWorks() {
+        ArticleDao mockedArticleDao = mock(ArticleDao.class);
 
-        // when
-        NinjaTestServer ninjaTestServer = NinjaTestServer.builder()
-                .overrideModule(overrideModule)
+        ninjaTestServer = NinjaTestServer.builder()
+                .overrideModule(new AbstractModule() {
+                    @Override
+                    protected void configure() {
+                        bind(ArticleDao.class).toInstance(mockedArticleDao);
+                    }
+                })
                 .build();
-        
-        // then
-        ArticleDao actual = ninjaTestServer.getInjector().getInstance(ArticleDao.class);
-        Assertions.assertThat(actual).isEqualTo(mockedArticleDao);
-        
-        ninjaTestServer.shutdown();
-    }
 
+        assertThat(ninjaTestServer.getInjector().getInstance(ArticleDao.class)).isSameAs(mockedArticleDao);
+    }
 }

@@ -16,7 +16,6 @@
 
 package ninja.template;
 
-import com.google.common.collect.Maps;
 import freemarker.core.Environment;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
@@ -26,91 +25,64 @@ import freemarker.template.Version;
 import ninja.Context;
 import ninja.session.Session;
 import ninja.template.directives.TemplateEngineFreemarkerAuthenticityTokenDirective;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.StringWriter;
 import java.util.Map;
 
 import static org.hamcrest.CoreMatchers.equalTo;
-import static org.junit.Assert.assertThat;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@RunWith(MockitoJUnitRunner.class)
-public class TemplateEngineFreemarkerAuthenticityTokenDirectiveTest {
-
-    @Rule
-    public final ExpectedException thrown = ExpectedException.none();
-
+@ExtendWith(MockitoExtension.class)
+class TemplateEngineFreemarkerAuthenticityTokenDirectiveTest {
     @Mock
     private Context context;
 
     @Mock
     private Session session;
 
-    private final StringWriter stringWriter = new StringWriter();
+    @InjectMocks
+    private TemplateEngineFreemarkerAuthenticityTokenDirective directive;
 
-    private Environment environment;
+    @Test
+    void authenticityTokenIsNotCalledInConstructor() {
+        verify(session, never()).getAuthenticityToken();
+    }
 
-    private TemplateEngineFreemarkerAuthenticityTokenDirective templateEngineFreemarkerAuthenticityTokenDirective;
-
-    private final Map<String, String> parameters = Maps.newHashMap();
-
-    @Before
-    public final void before() {
-        Template template = Mockito.mock(Template.class);
-        Configuration configuration = Mockito.mock(Configuration.class);
-        Version version = new Version(2, 3, 28);
-        Mockito.when(template.getConfiguration()).thenReturn(configuration);
-        Mockito.when(configuration.getIncompatibleImprovements()).thenReturn(version);               
-        environment = new Environment(template, null, stringWriter);
-        
+    @Test
+    void writesTheAuthenticityToken() throws Exception {
         when(context.getSession()).thenReturn(session);
         when(session.getAuthenticityToken()).thenReturn("12345");
+        Template template = mock(Template.class);
+        Configuration configuration = mock(Configuration.class);
+        when(template.getConfiguration()).thenReturn(configuration);
+        when(configuration.getIncompatibleImprovements()).thenReturn(new Version(2, 3, 28));
+        StringWriter writer = new StringWriter();
 
-        templateEngineFreemarkerAuthenticityTokenDirective = new TemplateEngineFreemarkerAuthenticityTokenDirective(context);
+        directive.execute(new Environment(template, null, writer), Map.of(), new TemplateModel[0], null);
+
+        assertThat(writer.toString(), equalTo("12345"));
+        verify(session).getAuthenticityToken();
     }
 
     @Test
-    public void testThatAuthenticityTokenIsNotCalledInConstructor() {
-        Mockito.verify(session, Mockito.never()).getAuthenticityToken();
-    }
-    
-    @Test
-    public void testThatItWorks() throws Exception {
-        TemplateModel[] loopVars = new TemplateModel[0];
-
-        templateEngineFreemarkerAuthenticityTokenDirective.execute(environment, parameters, loopVars, null);
-
-        assertThat(
-                stringWriter.toString(),
-                equalTo("12345"));
-        Mockito.verify(session).getAuthenticityToken();
-    }
-    
-
-
-    @Test
-    public void testThatParamsThrowException() throws Exception {
-        thrown.expect(TemplateException.class);
-        parameters.put("foo", "bar");
-
-        templateEngineFreemarkerAuthenticityTokenDirective.execute(null, parameters, null, null);
+    void parametersAreRejected() {
+        assertThrows(TemplateException.class, () -> directive.execute(null, Map.of("foo", "bar"), null, null));
     }
 
     @Test
-    public void testThatLoopVarsThrowException() throws Exception {
-        TemplateModel[] loopVars = new TemplateModel[1];
-        thrown.expect(TemplateException.class);
-        loopVars[0] = new TemplateModel() {};
+    void loopVariablesAreRejected() {
+        TemplateModel[] loopVars = {new TemplateModel() {}};
 
-        templateEngineFreemarkerAuthenticityTokenDirective.execute(null, parameters, loopVars, null);
+        assertThrows(TemplateException.class, () -> directive.execute(null, Map.of(), loopVars, null));
     }
-
 }

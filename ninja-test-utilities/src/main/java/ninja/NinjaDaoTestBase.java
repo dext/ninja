@@ -23,8 +23,8 @@ import ninja.jpa.JpaModule;
 import ninja.utils.NinjaMode;
 import ninja.utils.NinjaModeHelper;
 import ninja.utils.NinjaPropertiesImpl;
-import org.junit.After;
-import org.junit.Before;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 
 import java.util.Optional;
 
@@ -70,7 +70,7 @@ public abstract class NinjaDaoTestBase {
         ninjaMode = testMode;
     }
 
-    @Before
+    @BeforeEach
     public final void initialize() {
         NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(ninjaMode).build();
         injector = Guice.createInjector(new JpaModule(ninjaProperties));
@@ -78,7 +78,7 @@ public abstract class NinjaDaoTestBase {
         jpaInitializer.start();
     }
 
-    @After
+    @AfterEach
     public final void stop() {
         if (jpaInitializer != null) {
             jpaInitializer.stop();

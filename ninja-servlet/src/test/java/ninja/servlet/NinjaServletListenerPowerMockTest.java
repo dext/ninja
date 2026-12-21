@@ -19,11 +19,13 @@ package ninja.servlet;
 import com.google.inject.ConfigurationException;
 import com.google.inject.Injector;
 import ninja.websockets.jsr356.Jsr356WebSockets;
-import org.junit.Before;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.Mockito;
+import org.mockito.junit.jupiter.MockitoExtension;
 //import org.powermock.api.mockito.PowerMockito;
 //import org.powermock.core.classloader.annotations.PrepareForTest;
 
@@ -31,51 +33,51 @@ import javax.servlet.ServletContext;
 import javax.servlet.ServletContextEvent;
 import javax.websocket.server.ServerContainer;
 
-import static org.junit.Assert.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.when;
 
-// TODO: PowerMock does not work on Java17+
-@Ignore
+@Disabled("PowerMock does not work on Java 17+")
 //@PrepareForTest(Class.class)
 //@RunWith(PowerMockRunner.class)
 // PowerMockIgnore needed to deal with https://github.com/powermock/powermock/issues/864
 //@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-public class NinjaServletListenerPowerMockTest {
-
+@ExtendWith(MockitoExtension.class)
+class NinjaServletListenerPowerMockTest {
     @Mock
     private ServletContextEvent servletContextEvent;
 
     @Mock
     private ServletContext servletContext;
 
-    @Before
-    public final void before() {
-        Mockito.when(servletContextEvent.getServletContext()).thenReturn(servletContext);
-        Mockito.when(servletContext.getContextPath()).thenReturn("/contextpath");
+    @BeforeEach
+    void before() {
+        when(servletContextEvent.getServletContext()).thenReturn(servletContext);
+        when(servletContext.getContextPath()).thenReturn("/contextpath");
     }
 
     @Test
-    public void makeSureContextInitializedWorksWhenJettyThrowsException() throws Exception {
-        // GIVEN 
+    void makeSureContextInitializedWorksWhenJettyThrowsException() throws Exception {
+        // GIVEN
         // we simulate an environment that does not have any websocket classes
         // on the classpath.
 //        PowerMockito.mockStatic(Class.class);
 //        PowerMockito
 //                .when(Class.forName(Mockito.eq("javax.websocket.server.ServerContainer"), Mockito.eq(false), Mockito.any()))
 //                .thenThrow(new ClassNotFoundException("Exception triggered by test"));
-        
+
         // WHEN
         NinjaServletListener ninjaServletListener = new NinjaServletListener();
         ninjaServletListener.contextInitialized(servletContextEvent);
-       
+
         // THEN
         // we expect that no websocket class has been configured in guice
         Injector injector = ninjaServletListener.getInjector();
-        
+
         assertFalse(classAvailableFromInjector(ServerContainer.class, injector));
         assertFalse(classAvailableFromInjector(Jsr356WebSockets.class, injector));
     }
-    
-    private boolean classAvailableFromInjector(Class<?> clazz, Injector injector) { 
+
+    private boolean classAvailableFromInjector(Class<?> clazz, Injector injector) {
         try {
             injector.getInstance(clazz);
             return true;
@@ -83,5 +85,4 @@ public class NinjaServletListenerPowerMockTest {
             return false;
         }
     }
-
 }

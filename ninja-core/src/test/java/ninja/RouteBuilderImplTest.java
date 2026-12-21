@@ -16,351 +16,166 @@
 
 package ninja;
 
-import com.google.common.collect.Lists;
-
-import static org.hamcrest.CoreMatchers.*;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-
-import java.util.Map;
-
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
-
+import com.google.common.base.Splitter;
 import com.google.inject.Injector;
 import com.google.inject.Provider;
+import java.util.List;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import ninja.utils.MethodReference;
 import ninja.utils.NinjaBaseDirectoryResolver;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
-import org.hamcrest.Matchers;
-import static org.junit.Assert.assertThat;
-import org.junit.Before;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.hamcrest.CoreMatchers.*;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.anEmptyMap;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-@RunWith(MockitoJUnitRunner.class)
-public class RouteBuilderImplTest {
-
+@ExtendWith(MockitoExtension.class)
+class RouteBuilderImplTest {
     @Mock
     private Injector injector;
-    
+
     @Mock
     private NinjaProperties ninjaProperties;
 
     private NinjaBaseDirectoryResolver ninjaBaseDirectoryResolver;
 
     private RouteBuilderImpl routeBuilder;
-    
-    @Before
-    public final void before() {
-        this.ninjaBaseDirectoryResolver = new NinjaBaseDirectoryResolver(ninjaProperties);
-        this.routeBuilder = new RouteBuilderImpl(ninjaProperties, ninjaBaseDirectoryResolver);
+
+    @BeforeEach
+    void before() {
+        ninjaBaseDirectoryResolver = new NinjaBaseDirectoryResolver(ninjaProperties);
+        routeBuilder = new RouteBuilderImpl(ninjaProperties, ninjaBaseDirectoryResolver);
     }
 
-    @Test
-    public void basicGETRoute() {
-        routeBuilder.GET().route("/index");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    void matchesItsHttpMethod(String httpMethod, UnaryOperator<RouteBuilderImpl> withHttpMethod) {
+        withHttpMethod.apply(routeBuilder).route("/index");
 
-        assertTrue(buildRoute(routeBuilder).matches("GET", "/index"));
+        assertTrue(buildRoute(routeBuilder).matches(httpMethod, "/index"));
     }
 
-    @Test
-    public void basicPOSTRoute() {
-        routeBuilder.POST().route("/index");
-
-        assertTrue(buildRoute(routeBuilder).matches("POST", "/index"));
+    static Stream<Arguments> matchesItsHttpMethod() {
+        return Stream.of(
+                httpMethod("GET", RouteBuilderImpl::GET),
+                httpMethod("POST", RouteBuilderImpl::POST),
+                httpMethod("PUT", RouteBuilderImpl::PUT),
+                httpMethod("OPTIONS", RouteBuilderImpl::OPTIONS),
+                httpMethod("HEAD", RouteBuilderImpl::HEAD),
+                httpMethod("PROPFIND", builder -> builder.METHOD("PROPFIND")),
+                httpMethod("WS", RouteBuilderImpl::WS));
     }
 
-    @Test
-    public void basicPUTRoute() {
-        routeBuilder.PUT().route("/index");
-
-        assertTrue(buildRoute(routeBuilder).matches("PUT", "/index"));
+    private static Arguments httpMethod(String httpMethod, UnaryOperator<RouteBuilderImpl> withHttpMethod) {
+        return arguments(httpMethod, withHttpMethod);
     }
 
-    @Test
-    public void basicRoutes() {
-        routeBuilder.OPTIONS().route("/index");
-
-        assertTrue(buildRoute(routeBuilder).matches("OPTIONS", "/index"));
-    }
-    
-    @Test
-    public void basisHEAD() {
-        routeBuilder.HEAD().route("/index");
-
-        assertTrue(buildRoute(routeBuilder).matches("HEAD", "/index"));
-    }
-    
-    @Test
-    public void basicAnyHttpMethod() {
-        routeBuilder.METHOD("PROPFIND").route("/index");
-
-        assertTrue(buildRoute(routeBuilder).matches("PROPFIND", "/index"));
-    }
-
-    @Test
-    public void basisWS() {
-        routeBuilder.WS().route("/index");
-
-        assertTrue(buildRoute(routeBuilder).matches("WS", "/index"));
-    }
-    
-    @Test
-    public void basicRoutesWithRegex() {
+    @ParameterizedTest
+    @ValueSource(strings = {"/index", "/stylesheet.css", "/public/stylesheet.css", "/public/bootstrap.js"})
+    void catchAllRegexMatchesEveryPath(String path) {
         routeBuilder.GET().route("/.*");
 
+        assertTrue(buildRoute(routeBuilder).matches("GET", path));
+    }
+
+    @ParameterizedTest(name = "{0} matches {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            # placeholders
+            /{name}/dashboard                                  | /John/dashboard                       | name=John
+            /{name}/{id}/dashboard                             | /John/20/dashboard                    | name=John, id=20
+            /blah/{id}/{id2}/{id3}/morestuff/at/the/end        | /blah/id/id2/id3/morestuff/at/the/end | id=id, id2=id2, id3=id3
+            # a regex next to a placeholder
+            /John/{id}/.*                                      | /John/20/dashboard                    | id=20
+            /John/{id}/.*                                      | /John/20/admin                        | id=20
+            /John/{id}/.*                                      | /John/20/mock                         | id=20
+            # a regex inside a placeholder
+            /assets/{file: .*}                                 | /assets/css/app.css                   | file=css/app.css
+            /assets/{file: .*}                                 | /assets/javascripts/main.js           | file=javascripts/main.js
+            /assets/{file: .*}                                 | /assets/robots.txt                    | file=robots.txt
+            /{name: .+}/photos/{id: [0-9]+}                    | /John/photos/2201                     | name=John, id=2201
+            # escapes in a regex
+            /customers/\\d+                                    | /customers/1234                       | ''
+            /customers/{id: \\d+}                              | /customers/1234                       | id=1234
+            # a point in the path
+            /blah/{id}/myname                                  | /blah/my.id/myname                    | id=my.id
+            /blah/{id}                                         | /blah/my.id                           | id=my.id
+            /blah/{id}/.*                                      | /blah/my.id/and/some/more/stuff       | id=my.id
+            /blah/{id}/.*                                      | /blah/my.id/                          | id=my.id
+            # an encoded slash does not end a parameter
+            /blah/{id}/.*                                      | /blah/my%2fid/and/some/more/stuff     | id=my%2fid
+            """)
+    void matchesPathAndExtractsParameters(String uri, String path, String parameters) {
+        routeBuilder.GET().route(uri);
         Route route = buildRoute(routeBuilder);
-        
-        // make sure the route catches everything
-        assertTrue(route.matches("GET", "/index"));
-        assertTrue(route.matches("GET", "/stylesheet.css"));
-        assertTrue(route.matches("GET", "/public/stylesheet.css"));
-        assertTrue(route.matches("GET", "/public/bootstrap.js"));
+
+        assertTrue(route.matches("GET", path));
+        assertEquals(
+                Splitter.on(", ").omitEmptyStrings().withKeyValueSeparator("=").split(parameters),
+                route.getPathParametersEncoded(path));
+    }
+
+    @ParameterizedTest(name = "{0} does not match {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            /{name}/dashboard                           | /dashboard
+            /{name}/{id}/dashboard                      | /dashboard
+            /{name: .+}/photos/{id: [0-9]+}             | John/photos/first
+            /blah/{id}/{id2}/{id3}/morestuff/at/the/end | /blah/id/id2/id3/morestuff/at/the
+            /blah/{id}/myname                           | /blah/my.id/myname/should_not_match
+            /blah/{id}/.*                               | /blah/my.id
+            /customers/\\d+                             | /customers/12ab
+            /customers/{id: \\d+}                       | /customers/12x
+            """)
+    void doesNotMatchPath(String uri, String path) {
+        routeBuilder.GET().route(uri);
+        Route route = buildRoute(routeBuilder);
+
+        assertFalse(route.matches("GET", path));
+        assertThat(route.getPathParametersEncoded(path), is(anEmptyMap()));
     }
 
     @Test
-    public void basicPlaceholersAndParameters() {
-        // /////////////////////////////////////////////////////////////////////
-        // One parameter:
-        // /////////////////////////////////////////////////////////////////////
-        routeBuilder = new RouteBuilderImpl(ninjaProperties, ninjaBaseDirectoryResolver);
-        routeBuilder.GET().route("/{name}/dashboard");
-
-        Route route = buildRoute(routeBuilder);
-        assertFalse(route.matches("GET", "/dashboard"));
-
-        assertTrue(route.matches("GET", "/John/dashboard"));
-
-        Map<String, String> map = route
-                .getPathParametersEncoded("/John/dashboard");
-
-        assertEquals(1, map.entrySet().size());
-        assertEquals("John", map.get("name"));
-
-        // /////////////////////////////////////////////////////////////////////
-        // More parameters
-        // /////////////////////////////////////////////////////////////////////
-        routeBuilder = new RouteBuilderImpl(ninjaProperties, ninjaBaseDirectoryResolver);
-        routeBuilder.GET().route("/{name}/{id}/dashboard");
-        route = buildRoute(routeBuilder);
-
-        assertFalse(route.matches("GET", "/dashboard"));
-
-        assertTrue(route.matches("GET", "/John/20/dashboard"));
-
-        map = route.getPathParametersEncoded("/John/20/dashboard");
-
-        assertEquals(2, map.entrySet().size());
-        assertEquals("John", map.get("name"));
-        assertEquals("20", map.get("id"));
-    }
-
-    @Test
-    public void basicPlaceholersParametersAndRegex() {
-        // test that parameter parsing works in conjunction with
-        // regex expressions...
-        routeBuilder.GET().route("/John/{id}/.*");
-        Route route = buildRoute(routeBuilder);
-        assertTrue(route.matches("GET", "/John/20/dashboard"));
-        Map<String, String> map = route
-                .getPathParametersEncoded("/John/20/dashboard");
-        assertEquals(1, map.entrySet().size());
-        assertEquals("20", map.get("id"));
-
-        assertTrue(route.matches("GET", "/John/20/admin"));
-        map = route.getPathParametersEncoded("/John/20/admin");
-        assertEquals(1, map.entrySet().size());
-        assertEquals("20", map.get("id"));
-
-        assertTrue(route.matches("GET", "/John/20/mock"));
-        map = route.getPathParametersEncoded("/John/20/mock");
-        assertEquals(1, map.entrySet().size());
-        assertEquals("20", map.get("id"));
-
-    }
-
-    @Test
-    public void basicPlaceholersParametersAndRegexInsideVariableParts() {
-        // test that parameter parsing works in conjunction with
-        // regex expressions...
-        routeBuilder.GET().route("/assets/{file: .*}");
-        Route route = buildRoute(routeBuilder);
-
-        String pathUnderTest = "/assets/css/app.css";
-        assertTrue(route.matches("GET", pathUnderTest));
-        Map<String, String> map = route.getPathParametersEncoded(pathUnderTest);
-        assertEquals(1, map.entrySet().size());
-        assertEquals("css/app.css", map.get("file"));
-
-        pathUnderTest = "/assets/javascripts/main.js";
-        assertTrue(route.matches("GET", pathUnderTest));
-        map = route.getPathParametersEncoded(pathUnderTest);
-        assertEquals(1, map.entrySet().size());
-        assertEquals("javascripts/main.js", map.get("file"));
-
-        pathUnderTest = "/assets/robots.txt";
-        assertTrue(route.matches("GET", pathUnderTest));
-        map = route.getPathParametersEncoded(pathUnderTest);
-        assertEquals(1, map.entrySet().size());
-        assertEquals("robots.txt", map.get("file"));
-
-        // multiple parameter parsing with regex expressions
-        routeBuilder = new RouteBuilderImpl(ninjaProperties, ninjaBaseDirectoryResolver);
-        routeBuilder.GET().route("/{name: .+}/photos/{id: [0-9]+}");
-        route = buildRoute(routeBuilder);
-
-        pathUnderTest = "/John/photos/2201";
-        assertTrue(route.matches("GET", pathUnderTest));
-        assertFalse(route.matches("GET", "John/photos/first"));
-        map = route.getPathParametersEncoded(pathUnderTest);
-        assertEquals(2, map.size());
-        assertEquals("John", map.get("name"));
-        assertEquals("2201", map.get("id"));
-    }
-
-    @Test
-    public void parametersDontCrossSlashes() {
-        routeBuilder.GET().route("/blah/{id}/{id2}/{id3}/morestuff/at/the/end");
-        Route route = buildRoute(routeBuilder);
-        // this must match
-        assertTrue(route
-                .matches("GET", "/blah/id/id2/id3/morestuff/at/the/end"));
-        // this should not match as the last "end" is missing
-        assertFalse(route.matches("GET", "/blah/id/id2/id3/morestuff/at/the"));
-    }
-
-    @Test
-    public void pointsInRegexDontCrashRegexInTheMiddleOfTheRoute() {
-        routeBuilder.GET().route("/blah/{id}/myname");
-        Route route = buildRoute(routeBuilder);
-
-        // the "." in the route should not make any trouble:
-        String routeFromServer = "/blah/my.id/myname";
-
-        assertTrue(route.matches("GET", routeFromServer));
-        assertEquals(1, route.getPathParametersEncoded(routeFromServer)
-                .entrySet().size());
-        assertEquals("my.id", route.getPathParametersEncoded(routeFromServer)
-                .get("id"));
-
-        // and another slightly different route
-        routeFromServer = "/blah/my.id/myname/should_not_match";
-        assertFalse(route.matches("GET", routeFromServer));
-        assertEquals(0, route.getPathParametersEncoded(routeFromServer)
-                .entrySet().size());
-    }
-
-    @Test
-    public void pointsInRegexDontCrashRegexAtEnd() {
-        routeBuilder.GET().route("/blah/{id}");
-        Route route = buildRoute(routeBuilder);
-        // the "." in the route should not make any trouble:
-        // even if it's the last part of the route
-        String routeFromServer = "/blah/my.id";
-        assertTrue(route.matches("GET", "/blah/my.id"));
-        assertEquals(1, route.getPathParametersEncoded(routeFromServer)
-                .entrySet().size());
-        assertEquals("my.id", route.getPathParametersEncoded(routeFromServer)
-                .get("id"));
-    }
-
-    @Test
-    public void regexInRouteWorksWithEscapes() {
-        // Test escaped constructs in regex
-        // regex with escaped construct in a route
-        routeBuilder.GET().route("/customers/\\d+");
-        Route route = buildRoute(routeBuilder);
-        assertTrue(route.matches("GET", "/customers/1234"));
-        assertFalse(route.matches("GET", "/customers/12ab"));
-
-        // regex with escaped construct in a route with variable parts
-        routeBuilder.GET().route("/customers/{id: \\d+}");
-        route = buildRoute(routeBuilder);
-        assertTrue(route.matches("GET", "/customers/1234"));
-        assertFalse(route.matches("GET", "/customers/12x"));
-
-        Map<String, String> map = route.getPathParametersEncoded("/customers/1234");
-        assertEquals(1, map.size());
-        assertEquals("1234", map.get("id"));
-    }
-
-    @Test
-    public void regexInRouteWorksWithoutSlashAtTheEnd() {
-        routeBuilder.GET().route("/blah/{id}/.*");
-        Route route = buildRoute(routeBuilder);
-
-        // the "." in the real route should work without any problems:
-        String routeFromServer = "/blah/my.id/and/some/more/stuff";
-
-        assertTrue(route.matches("GET", routeFromServer));
-        assertEquals(1, route.getPathParametersEncoded(routeFromServer)
-                .entrySet().size());
-        assertEquals("my.id", route.getPathParametersEncoded(routeFromServer)
-                .get("id"));
-
-        // another slightly different route.
-        routeFromServer = "/blah/my.id/";
-        assertTrue(route.matches("GET", "/blah/my.id/"));
-        assertEquals(1, route.getPathParametersEncoded(routeFromServer)
-                .entrySet().size());
-        assertEquals("my.id", route.getPathParametersEncoded(routeFromServer)
-                .get("id"));
-
-        assertFalse(route.matches("GET", "/blah/my.id"));
-
-    }
-
-    @Test
-    public void routeWithUrlEncodedSlashGetsChoppedCorrectly() {
-        routeBuilder.GET().route("/blah/{id}/.*");
-        Route route = buildRoute(routeBuilder);
-
-        // Just a simple test to make sure everything works on a not encoded
-        // uri:
-        // decoded this would be /blah/my/id/and/some/more/stuff
-        String routeFromServer = "/blah/my%2fid/and/some/more/stuff";
-
-        assertTrue(route.matches("GET", routeFromServer));
-        assertEquals(1, route.getPathParametersEncoded(routeFromServer)
-                .entrySet().size());
-        assertEquals("my%2fid", route.getPathParametersEncoded(routeFromServer)
-                .get("id"));
-
-    }
-
-    @Test
-    public void routeWithResult() {
-        Context context = mock(Context.class);
-        
+    void routeToAResult() {
         String template = "/directly_result/stuff";
         routeBuilder.GET().route("/directly_result/route").with(Results.html().template(template));
 
         Route route = routeBuilder.buildRoute(injector);
-        assertTrue(route.matches("GET", "/directly_result/route"));
 
-        Result result = route.getFilterChain().next(context);
-        assertEquals(result.getTemplate(), template);
+        assertTrue(route.matches("GET", "/directly_result/route"));
+        assertEquals(template, route.getFilterChain().next(mock(Context.class)).getTemplate());
     }
 
     @Test
-    public void failedControllerRegistration() {
+    void routeToAnUnknownControllerMethodCannotBeBuilt() {
         routeBuilder.GET().route("/failure").with(MockController.class, "DoesNotExist");
 
-        try {	
-            Route route = routeBuilder.buildRoute(injector);
-            assertTrue(route == null);
-        } catch (Exception e) {
-            assertTrue(e instanceof IllegalStateException);
-        }
+        assertThrows(IllegalStateException.class, () -> routeBuilder.buildRoute(injector));
     }
-    
+
     @Test
-    public void routeWithMethodReference() throws Exception {
+    void routeToAMethodReferenceObject() {
         routeBuilder.GET().route("/method_reference").with(new MethodReference(MockController.class, "execute"));
 
         Route route = routeBuilder.buildRoute(injector);
@@ -385,70 +200,68 @@ public class RouteBuilderImplTest {
             return null;
         }
     }
-    
+
     @Test
-    public void routeToAnyInstanceMethodReference() throws Exception {
+    void routeToAnyInstanceMethodReference() {
         routeBuilder.GET().route("/execute").with(MockController::execute);
         Route route = routeBuilder.buildRoute(injector);
-        
+
         assertTrue(route.matches("GET", "/execute"));
         assertThat(route.getControllerClass(), is(MockController.class));
         assertThat(route.getControllerMethod().getName(), is("execute"));
     }
-    
+
     @Test
-    public void routeToSpecificInstanceMethodReference() throws Exception {
+    void routeToSpecificInstanceMethodReference() {
         MockController controller = new MockController();
-        
+
         routeBuilder.GET().route("/execute").with(controller::execute);
         Route route = routeBuilder.buildRoute(injector);
-        
+
         assertTrue(route.matches("GET", "/execute"));
         assertThat(route.getControllerMethod().toString(), containsString(this.getClass().getCanonicalName()));
         assertThat(route.getControllerMethod().getName(), is("apply"));
     }
-    
+
     @Test
-    public void routeToStaticMethodReference() throws Exception {
+    void routeToStaticMethodReference() {
         routeBuilder.GET().route("/execute").with(MockController::execute3);
         Route route = routeBuilder.buildRoute(injector);
-        
+
         assertTrue(route.matches("GET", "/execute"));
         assertThat(route.getControllerClass(), is(MockController.class));
         assertThat(route.getControllerMethod().getName(), is("execute3"));
     }
-    
+
     @Test
     @SuppressWarnings("Convert2Lambda")
-    public void routeToAnonymousClassReference() throws Exception {
-        
+    void routeToAnonymousClassReference() {
         routeBuilder.GET().route("/execute").with(new ControllerMethods.ControllerMethod0() {
             @Override
             public Result apply() {
                 return Results.redirect("/");
             }
         });
-        
+
         Route route = routeBuilder.buildRoute(injector);
-        
+
         assertTrue(route.matches("GET", "/execute"));
         assertThat(route.getControllerClass().isAnonymousClass(), is(true));
         assertThat(route.getControllerMethod().getName(), is("apply"));
     }
-    
+
     @Test
-    public void routeToAnonymousMethodReference() throws Exception {
+    void routeToAnonymousMethodReference() {
         routeBuilder.GET().route("/execute").with(() -> Results.redirect("/"));
         Route route = routeBuilder.buildRoute(injector);
-        
+
         assertTrue(route.matches("GET", "/execute"));
         // should be a class within this test class as a real lambda
         assertThat(route.getControllerMethod().toString(), containsString(this.getClass().getCanonicalName()));
         assertThat(route.getControllerMethod().getName(), is("apply"));
     }
-    
-    
-    private class DummyFilter implements Filter {
+
+    private static class DummyFilter implements Filter {
         int executed = 0;
         @Override
         public Result filter(FilterChain filterChain, Context context) {
@@ -456,173 +269,73 @@ public class RouteBuilderImplTest {
             return filterChain.next(context);
         }
     }
-    
-    private class DummyFilter2 extends DummyFilter {}
-    
-    
+
+    private static class DummyFilter2 extends DummyFilter {}
+
+    private <T extends DummyFilter> T provideFilter(Class<T> filterClass, T filter) {
+        Provider<T> filterProvider = mock(Provider.class);
+        when(injector.getProvider(filterClass)).thenReturn(filterProvider);
+        when(filterProvider.get()).thenReturn(filter);
+        return filter;
+    }
+
+    private void assertRunsOnce(DummyFilter filter, Result expectedResult) {
+        Result result = routeBuilder.buildRoute(injector).getFilterChain().next(mock(Context.class));
+
+        assertThat(result, is(expectedResult));
+        assertThat(filter.executed, is(1));
+    }
+
+    /** The com.example package has a conf.Filters class. */
+    private RouteBuilderImpl routeBuilderWithConfFilters() {
+        when(ninjaProperties.get(NinjaConstant.APPLICATION_MODULES_BASE_PACKAGE)).thenReturn("com.example");
+        return new RouteBuilderImpl(ninjaProperties, new NinjaBaseDirectoryResolver(ninjaProperties));
+    }
+
     @Test
-    public void testGlobalFilters() throws Exception {
-        // given
-        // different setup that uses com.example packages and thus reads the Filters there
-        Mockito.when(ninjaProperties.get(NinjaConstant.APPLICATION_MODULES_BASE_PACKAGE))
-               .thenReturn("com.example");
-        this.ninjaBaseDirectoryResolver = new NinjaBaseDirectoryResolver(ninjaProperties);
-        this.routeBuilder = new RouteBuilderImpl(ninjaProperties, ninjaBaseDirectoryResolver);
-                       
-        DummyFilter dummyFilter = new DummyFilter();
-        Result expectedResult = Mockito.mock(Result.class);
-        Context context = Mockito.mock(Context.class);
-        Provider filterProvider = Mockito.mock(Provider.class);
-        com.example.conf.Filters filters = new com.example.conf.Filters(DummyFilter.class);
-        
-        Mockito.when(injector.getInstance(com.example.conf.Filters.class)).thenReturn(filters);
-        Mockito.when(injector.getProvider(DummyFilter.class)).thenReturn(filterProvider);
-        Mockito.when(filterProvider.get()).thenReturn(dummyFilter);
-        
+    void runsTheGlobalFiltersOfConfFilters() {
+        routeBuilder = routeBuilderWithConfFilters();
+        DummyFilter dummyFilter = provideFilter(DummyFilter.class, new DummyFilter());
+        Result expectedResult = mock(Result.class);
+        when(injector.getInstance(com.example.conf.Filters.class))
+                .thenReturn(new com.example.conf.Filters(DummyFilter.class));
+
         routeBuilder.GET().route("/").with(() -> expectedResult);
-        Route route = routeBuilder.buildRoute(injector);
 
-        FilterChain filterChain = route.getFilterChain();
-        
-        // when
-        Result result = filterChain.next(context);
- 
-        // then
-        Mockito.verify(injector).getInstance(com.example.conf.Filters.class);
-        assertThat(dummyFilter.executed, Matchers.equalTo(1));
-        assertThat(result, org.hamcrest.Matchers.equalTo(expectedResult));
+        assertRunsOnce(dummyFilter, expectedResult);
+        verify(injector).getInstance(com.example.conf.Filters.class);
     }
-    
-        
+
     @Test
-    public void testThatGlobalFiltersInRouteReplaceGlobalFiltersInConfFilters() throws Exception {
-        // DummyFilter is defined in conf.Filters, but .globalFilters(DummyFilter2.class) should
-        // override that.
-        
-        // given
-        // different setup that uses com.example packages and thus reads the Filters there
-        Mockito.when(ninjaProperties.get(NinjaConstant.APPLICATION_MODULES_BASE_PACKAGE))
-               .thenReturn("com.example");
-        this.ninjaBaseDirectoryResolver = new NinjaBaseDirectoryResolver(ninjaProperties);
-        this.routeBuilder = new RouteBuilderImpl(ninjaProperties, ninjaBaseDirectoryResolver);
-                       
-        DummyFilter2 dummyFilter2 = new DummyFilter2();
-        Result expectedResult = Mockito.mock(Result.class);
-        Context context = Mockito.mock(Context.class);
-        Provider filterProvider = Mockito.mock(Provider.class);
-        
-        Mockito.when(injector.getProvider(DummyFilter2.class)).thenReturn(filterProvider);
-        Mockito.when(filterProvider.get()).thenReturn(dummyFilter2);
-        
+    void globalFiltersOfTheRouteReplaceTheOnesOfConfFilters() {
+        routeBuilder = routeBuilderWithConfFilters();
+        DummyFilter2 dummyFilter2 = provideFilter(DummyFilter2.class, new DummyFilter2());
+        Result expectedResult = mock(Result.class);
+
         routeBuilder.GET().route("/").globalFilters(DummyFilter2.class).with(() -> expectedResult);
-        Route route = routeBuilder.buildRoute(injector);
 
-        FilterChain filterChain = route.getFilterChain();
-        
-        // when
-        Result result = filterChain.next(context);
- 
-        // then
-        Mockito.verify(injector, Mockito.never()).getProvider(DummyFilter.class);
-        Mockito.verify(injector).getProvider(DummyFilter2.class);
-        assertThat(dummyFilter2.executed, Matchers.equalTo(1));
-        assertThat(result, org.hamcrest.Matchers.equalTo(expectedResult));
+        assertRunsOnce(dummyFilter2, expectedResult);
+        verify(injector, never()).getProvider(DummyFilter.class);
+        verify(injector).getProvider(DummyFilter2.class);
     }
-    
-    @Test
-    public void testWithFiltersClass() throws Exception {
-        // given        
-        DummyFilter dummyFilter = new DummyFilter();
-        Result expectedResult = Mockito.mock(Result.class);
-        Context context = Mockito.mock(Context.class);
-        Provider filterProvider = Mockito.mock(Provider.class);
-        
-        Mockito.when(injector.getProvider(DummyFilter.class)).thenReturn(filterProvider);
-        Mockito.when(filterProvider.get()).thenReturn(dummyFilter);
-        
-        routeBuilder.GET().route("/").filters(DummyFilter.class).with(() -> expectedResult);
-        Route route = routeBuilder.buildRoute(injector);
 
-        FilterChain filterChain = route.getFilterChain();
-        
-        // when
-        Result result = filterChain.next(context);
- 
-        // then
-        assertThat(dummyFilter.executed, Matchers.equalTo(1));
-        assertThat(result, org.hamcrest.Matchers.equalTo(expectedResult));
+    @ParameterizedTest
+    @MethodSource
+    void runsTheFiltersOfTheRoute(UnaryOperator<RouteBuilder> withFilter) {
+        DummyFilter dummyFilter = provideFilter(DummyFilter.class, new DummyFilter());
+        Result expectedResult = mock(Result.class);
+
+        withFilter.apply(routeBuilder.GET().route("/")).with(() -> expectedResult);
+
+        assertRunsOnce(dummyFilter, expectedResult);
     }
-    
-    @Test
-    public void testWithFiltersList() throws Exception {
-        // given        
-        DummyFilter dummyFilter = new DummyFilter();
-        Result expectedResult = Mockito.mock(Result.class);
-        Context context = Mockito.mock(Context.class);
-        Provider filterProvider = Mockito.mock(Provider.class);
-        
-        Mockito.when(injector.getProvider(DummyFilter.class)).thenReturn(filterProvider);
-        Mockito.when(filterProvider.get()).thenReturn(dummyFilter);
-        
-        routeBuilder.GET().route("/").filters(Lists.newArrayList(DummyFilter.class)).with(() -> expectedResult);
-        Route route = routeBuilder.buildRoute(injector);
 
-        FilterChain filterChain = route.getFilterChain();
-        
-        // when
-        Result result = filterChain.next(context);
- 
-        // then
-        assertThat(dummyFilter.executed, Matchers.equalTo(1));
-        assertThat(result, org.hamcrest.Matchers.equalTo(expectedResult));
-    }
-    
-    @Test
-    public void testWithGlobalFiltersClass() throws Exception {
-        // given        
-        DummyFilter dummyFilter = new DummyFilter();
-        Result expectedResult = Mockito.mock(Result.class);
-        Context context = Mockito.mock(Context.class);
-        Provider filterProvider = Mockito.mock(Provider.class);
-        
-        Mockito.when(injector.getProvider(DummyFilter.class)).thenReturn(filterProvider);
-        Mockito.when(filterProvider.get()).thenReturn(dummyFilter);
-        
-        routeBuilder.GET().route("/").globalFilters(DummyFilter.class).with(() -> expectedResult);
-        Route route = routeBuilder.buildRoute(injector);
-
-        FilterChain filterChain = route.getFilterChain();
-        
-        // when
-        Result result = filterChain.next(context);
- 
-        // then
-        assertThat(dummyFilter.executed, Matchers.equalTo(1));
-        assertThat(result, org.hamcrest.Matchers.equalTo(expectedResult));
-    }
-    
-    @Test
-    public void testWithGlobalFiltersList() throws Exception {
-        // given        
-        DummyFilter dummyFilter = new DummyFilter();
-        Result expectedResult = Mockito.mock(Result.class);
-        Context context = Mockito.mock(Context.class);
-        Provider filterProvider = Mockito.mock(Provider.class);
-        
-        Mockito.when(injector.getProvider(DummyFilter.class)).thenReturn(filterProvider);
-        Mockito.when(filterProvider.get()).thenReturn(dummyFilter);
-        
-        routeBuilder.GET().route("/").globalFilters(Lists.newArrayList(DummyFilter.class)).with(() -> expectedResult);
-        Route route = routeBuilder.buildRoute(injector);
-
-        FilterChain filterChain = route.getFilterChain();
-        
-        // when
-        Result result = filterChain.next(context);
- 
-        // then
-        assertThat(dummyFilter.executed, Matchers.equalTo(1));
-        assertThat(result, org.hamcrest.Matchers.equalTo(expectedResult));
+    static Stream<Named<UnaryOperator<RouteBuilder>>> runsTheFiltersOfTheRoute() {
+        return Stream.of(
+                named("filters(class)", route -> route.filters(DummyFilter.class)),
+                named("filters(list)", route -> route.filters(List.of(DummyFilter.class))),
+                named("globalFilters(class)", route -> route.globalFilters(DummyFilter.class)),
+                named("globalFilters(list)", route -> route.globalFilters(List.of(DummyFilter.class))));
     }
 
 }

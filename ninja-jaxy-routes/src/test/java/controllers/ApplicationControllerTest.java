@@ -16,326 +16,130 @@
 
 package controllers;
 
+import com.google.inject.Injector;
+import com.google.inject.Provider;
+import java.util.List;
 import ninja.NinjaDocTester;
-import ninja.Result;
 import ninja.Route;
+import ninja.RouteBuilderImpl;
 import ninja.RouterImpl;
+import ninja.utils.NinjaBaseDirectoryResolver;
 import ninja.utils.NinjaMode;
+import ninja.utils.NinjaProperties;
 import ninja.utils.NinjaPropertiesImpl;
-
 import org.doctester.testbrowser.Request;
 import org.doctester.testbrowser.Response;
-import org.hamcrest.CoreMatchers;
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
-
+import org.mockito.junit.jupiter.MockitoExtension;
 import testapplication.conf.Routes;
 import testapplication.controllers.ApplicationController;
 
-import com.google.inject.Injector;
-import com.google.inject.Provider;
-import ninja.RouteBuilderImpl;
-import ninja.utils.NinjaBaseDirectoryResolver;
-import ninja.utils.NinjaProperties;
-import org.mockito.Mockito;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-@RunWith(MockitoJUnitRunner.class)
-public class ApplicationControllerTest extends NinjaDocTester {
-
+@ExtendWith(MockitoExtension.class)
+class ApplicationControllerTest extends NinjaDocTester {
     @Mock
     Injector injector;
 
-    NinjaBaseDirectoryResolver ninjaBaseDirectoryResolver = new NinjaBaseDirectoryResolver(Mockito.mock(NinjaProperties.class));
+    @Mock
+    Provider<RouteBuilderImpl> routeBuilderImplProvider;
 
-    @Test
-    public void testGet() {
+    private final NinjaBaseDirectoryResolver ninjaBaseDirectoryResolver =
+            new NinjaBaseDirectoryResolver(mock(NinjaProperties.class));
 
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/base/middle/app/get")));
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "GET, /base/middle/app/get, get works.",
+            "GET, /0/1/2/get, get works.",
+            "PUT, /base/middle/app/put, put works.",
+            "PUT, /0/1/2/put, put works.",
+            "POST, /base/middle/app/post, post works.",
+            "POST, /0/1/2/post, post works.",
+            "DELETE, /base/middle/app/delete, delete works.",
+            "DELETE, /0/1/2/delete, delete works.",
+            "GET, /base/middle/app/mode/test, test mode works.",
+            "GET, /0/1/2/mode/test, test mode works.",
+            "GET, /base/middle/app/mode/dev/and/test, dev and test works.",
+            "GET, /0/1/2/mode/dev/and/test, dev and test works.",
+            "GET, /base/middle/app/mode/prod/and/test, prod and test works.",
+            "GET, /0/1/2/mode/prod/and/test, prod and test works.",
+            "GET, /base/middle/app/, route without method path works.",
+            "GET, /sub/get, sub get works."
+    })
+    void routeWorks(String httpMethod, String path, String expectedPayload) {
+        Response response = makeRequest(request(httpMethod).url(testServerUrl().path(path)));
 
-        Assert.assertThat(response.payload, CoreMatchers.equalTo("get works."));
+        assertEquals(expectedPayload, response.payload);
+    }
 
+    private static Request request(String httpMethod) {
+        return switch (httpMethod) {
+            case "GET" -> Request.GET();
+            case "PUT" -> Request.PUT();
+            case "POST" -> Request.POST();
+            case "DELETE" -> Request.DELETE();
+            default -> throw new IllegalArgumentException(httpMethod);
+        };
+    }
+
+    // The server runs in test mode, so the routes for dev and prod only do not exist.
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/base/middle/app/mode/dev",
+            "/0/1/2/mode/dev",
+            "/base/middle/app/mode/prod",
+            "/0/1/2/mode/prod",
+            "/not/get"
+    })
+    void routeDoesNotExist(String path) {
+        Response response = makeRequest(Request.GET().url(testServerUrl().path(path)));
+
+        assertEquals(404, response.httpStatus);
     }
 
     @Test
-    public void testGet012() {
+    void routeOrdering() {
+        List<Route> routes = compiledRouter(testModeProperties()).getRoutes();
 
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/0/1/2/get")));
-
-        Assert.assertThat(response.payload, CoreMatchers.equalTo("get works."));
-
+        assertEquals("/base/middle/app/get", routes.get(0).getUri());
+        assertEquals("/base/middle/app/put", routes.get(8).getUri());
+        assertEquals("/base/middle/app/post", routes.get(16).getUri());
     }
 
     @Test
-    public void testPut() {
+    void missingKeyedRoute() {
+        RouterImpl router = compiledRouter(testModeProperties());
 
-        Response response = makeRequest(Request.PUT().url(
-                testServerUrl().path("/base/middle/app/put")));
-
-        Assert.assertThat(response.payload, CoreMatchers.equalTo("put works."));
-
+        assertNull(router.getReverseRoute(ApplicationController.class, "testKeyedRoute"));
     }
 
     @Test
-    public void testPut012() {
-
-        Response response = makeRequest(Request.PUT().url(
-                testServerUrl().path("/0/1/2/put")));
-
-        Assert.assertThat(response.payload, CoreMatchers.equalTo("put works."));
-
-    }
-
-    @Test
-    public void testPost() {
-
-        Response response = makeRequest(Request.POST().url(
-                testServerUrl().path("/base/middle/app/post")));
-
-        Assert.assertThat(response.payload, CoreMatchers.equalTo("post works."));
-
-    }
-
-    @Test
-    public void testPost012() {
-
-        Response response = makeRequest(Request.POST().url(
-                testServerUrl().path("/0/1/2/post")));
-
-        Assert.assertThat(response.payload, CoreMatchers.equalTo("post works."));
-
-    }
-
-    @Test
-    public void testDelete() {
-
-        Response response = makeRequest(Request.DELETE().url(
-                testServerUrl().path("/base/middle/app/delete")));
-
-        Assert.assertThat(response.payload,
-                CoreMatchers.equalTo("delete works."));
-
-    }
-
-    @Test
-    public void testDelete012() {
-
-        Response response = makeRequest(Request.DELETE().url(
-                testServerUrl().path("/0/1/2/delete")));
-
-        Assert.assertThat(response.payload,
-                CoreMatchers.equalTo("delete works."));
-
-    }
-
-    @Test
-    public void testTestModeIndex() {
-
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/base/middle/app/mode/test")));
-
-        Assert.assertThat(response.payload,
-                CoreMatchers.equalTo("test mode works."));
-
-    }
-
-    @Test
-    public void testTestModeIndex012() {
-
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/0/1/2/mode/test")));
-
-        Assert.assertThat(response.payload,
-                CoreMatchers.equalTo("test mode works."));
-
-    }
-
-    @Test
-    public void testDevModeIndexMissing() {
-        // Server runs in Test mode making pure "dev" routes unavailable
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/base/middle/app/mode/dev")));
-
-        Assert.assertThat(response.httpStatus,
-                CoreMatchers.equalTo(Result.SC_404_NOT_FOUND));
-
-    }
-
-    @Test
-    public void testDevModeIndexMissing012() {
-        // Server runs in Test mode making pure "dev" routes unavailable
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/0/1/2/mode/dev")));
-
-        Assert.assertThat(response.httpStatus,
-                CoreMatchers.equalTo(Result.SC_404_NOT_FOUND));
-
-    }
-
-    @Test
-    public void testDevAndTestMode() {
-        // Server runs in Test mode. This route is Dev & Test.
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/base/middle/app/mode/dev/and/test")));
-
-        Assert.assertThat(response.payload,
-                CoreMatchers.equalTo("dev and test works."));
-
-    }
-
-    @Test
-    public void testDevAndTestMode012() {
-        // Server runs in Test mode. This route is Dev & Test.
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/0/1/2/mode/dev/and/test")));
-
-        Assert.assertThat(response.payload,
-                CoreMatchers.equalTo("dev and test works."));
-
-    }
-
-    @Test
-    public void testProdMode() {
-        // Server runs in Test mode. This route is Prod.
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/base/middle/app/mode/prod")));
-
-        Assert.assertThat(response.httpStatus,
-                CoreMatchers.equalTo(Result.SC_404_NOT_FOUND));
-
-    }
-
-    @Test
-    public void testProdMode012() {
-        // Server runs in Test mode. This route is Prod.
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/0/1/2/mode/prod")));
-
-        Assert.assertThat(response.httpStatus,
-                CoreMatchers.equalTo(Result.SC_404_NOT_FOUND));
-
-    }
-
-    @Test
-    public void testProdAndTestMode() {
-        // Server runs in Test mode. This route is Prod & Test.
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/base/middle/app/mode/prod/and/test")));
-
-        Assert.assertThat(response.payload,
-                CoreMatchers.equalTo("prod and test works."));
-
-    }
-
-    @Test
-    public void testProdAndTestMode012() {
-        // Server runs in Test mode. This route is Prod & Test.
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/0/1/2/mode/prod/and/test")));
-
-        Assert.assertThat(response.payload,
-                CoreMatchers.equalTo("prod and test works."));
-
-    }
-
-    @Test
-    public void testRouteOrdering() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder()
-                .withMode(NinjaMode.test)
-                .build();
-        Provider<RouteBuilderImpl> routeBuilderImplProvider = Mockito.mock(Provider.class);
-        when(routeBuilderImplProvider.get()).thenAnswer(
-                (invocation) -> new RouteBuilderImpl(ninjaProperties, ninjaBaseDirectoryResolver));
-        RouterImpl router = new RouterImpl(injector, ninjaProperties, null, routeBuilderImplProvider);
-        Routes routes = new Routes(ninjaProperties);
-        routes.init(router);
-        router.compileRoutes();
-
-        Route route0 = router.getRoutes().get(0);
-        Assert.assertThat(route0.getUri(),
-                CoreMatchers.equalTo("/base/middle/app/get"));
-
-        Route route8 = router.getRoutes().get(8);
-        Assert.assertThat(route8.getUri(),
-                CoreMatchers.equalTo("/base/middle/app/put"));
-
-        Route route16 = router.getRoutes().get(16);
-        Assert.assertThat(route16.getUri(),
-                CoreMatchers.equalTo("/base/middle/app/post"));
-
-    }
-
-    @Test
-    public void testMissingKeyedRoute() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder()
-                .withMode(NinjaMode.test)
-                .build();
-        Provider<RouteBuilderImpl> routeBuilderImplProvider = Mockito.mock(Provider.class);
-        when(routeBuilderImplProvider.get()).thenAnswer(
-                (invocation) -> new RouteBuilderImpl(ninjaProperties, ninjaBaseDirectoryResolver));
-        RouterImpl router = new RouterImpl(injector, ninjaProperties, null, routeBuilderImplProvider);
-        Routes routes = new Routes(ninjaProperties);
-        routes.init(router);
-        router.compileRoutes();
-
-        String route = router.getReverseRoute(ApplicationController.class,
-                "testKeyedRoute");
-
-        Assert.assertNull(route);
-
-    }
-
-    @Test
-    public void testHasKeyedRoute() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder()
-                .withMode(NinjaMode.test)
-                .build();
+    void hasKeyedRoute() {
+        NinjaPropertiesImpl ninjaProperties = testModeProperties();
         ninjaProperties.setProperty("testkey", "true");
-        Provider<RouteBuilderImpl> routeBuilderImplProvider = Mockito.mock(Provider.class);
-        when(routeBuilderImplProvider.get()).thenAnswer(
-                (invocation) -> new RouteBuilderImpl(ninjaProperties, ninjaBaseDirectoryResolver));
+        RouterImpl router = compiledRouter(ninjaProperties);
+
+        assertEquals("/base/middle/app/keyTest", router.getReverseRoute(ApplicationController.class, "testKeyedRoute"));
+    }
+
+    private static NinjaPropertiesImpl testModeProperties() {
+        return NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
+    }
+
+    private RouterImpl compiledRouter(NinjaPropertiesImpl ninjaProperties) {
+        when(routeBuilderImplProvider.get())
+                .thenAnswer(invocation -> new RouteBuilderImpl(ninjaProperties, ninjaBaseDirectoryResolver));
         RouterImpl router = new RouterImpl(injector, ninjaProperties, null, routeBuilderImplProvider);
-        Routes routes = new Routes(ninjaProperties);
-        routes.init(router);
+        new Routes(ninjaProperties).init(router);
         router.compileRoutes();
-
-        String route = router.getReverseRoute(ApplicationController.class,
-                "testKeyedRoute");
-
-        Assert.assertThat(route,
-                CoreMatchers.equalTo("/base/middle/app/keyTest"));
-
-    }
-
-    @Test
-    public void testWithoutMethodPath() throws Exception {
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/base/middle/app/")));
-        Assert.assertThat(response.payload, CoreMatchers.equalTo("route without method path works."));
-    }
-    
-    @Test
-    public void testShouldNotExistRoute() {
-
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/not/get")));
-
-        Assert.assertThat(response.httpStatus, CoreMatchers.equalTo(404));
-
-    }
-    
-    @Test
-    public void testSubPackageControllerGet() {
-
-        Response response = makeRequest(Request.GET().url(
-                testServerUrl().path("/sub/get")));
-
-        Assert.assertThat(response.payload, CoreMatchers.equalTo("sub get works."));
-
+        return router;
     }
 }

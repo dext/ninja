@@ -16,74 +16,65 @@
 
 package ninja.utils;
 
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.CoreMatchers.not;
-import static org.junit.Assert.assertThat;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
-
-@RunWith(MockitoJUnitRunner.class)
-public class CookieEncryptionTest {
-
+@ExtendWith(MockitoExtension.class)
+class CookieEncryptionTest {
     @Mock
     NinjaProperties ninjaProperties;
-    
+
     @Test
-    public void testThatEncryptionAndDecryptionWorksWhenEnabled() {
+    void encryptionAndDecryptionWorksWhenEnabled() {
         String applicationSecret = SecretGenerator.generateSecret();
         when(ninjaProperties.getOrDie(NinjaConstant.applicationSecret))
                .thenReturn(applicationSecret);
         when(ninjaProperties.getBooleanWithDefault(NinjaConstant.applicationCookieEncrypted, false))
                .thenReturn(true);
         CookieEncryption cookieEncryption = new CookieEncryption(ninjaProperties);
-        
+
         String stringToEncrypt = "a_very_big_secret";
         String encrypted = cookieEncryption.encrypt(stringToEncrypt);
         assertThat(encrypted, not(equalTo(stringToEncrypt)));
-        
+
         String decrypted = cookieEncryption.decrypt(encrypted);
         assertThat(decrypted, equalTo(stringToEncrypt));
     }
-    
+
     @Test
-    public void testThatEncryptionDoesNotDoAnythingWhenDisabled() {
+    void encryptionDoesNotDoAnythingWhenDisabled() {
         when(ninjaProperties.getBooleanWithDefault(NinjaConstant.applicationCookieEncrypted, false))
                .thenReturn(false);
 
         CookieEncryption cookieEncryption = new CookieEncryption(ninjaProperties);
-        
+
         String stringToEncrypt = "a_very_big_secret";
         String encrypted = cookieEncryption.encrypt(stringToEncrypt);
         assertThat(encrypted, equalTo(stringToEncrypt));
-        
+
         String decrypted = cookieEncryption.decrypt(encrypted);
         assertThat(decrypted, equalTo(stringToEncrypt));
     }
 
-    @Test(expected = RuntimeException.class)
-    public void testThatEncryptionFailsWhenSecretEmpty() {
-        String applicationSecret = "";
+    @ParameterizedTest
+    @ValueSource(strings = {"", "1234"})
+    void encryptionFailsWhenSecretIsTooShort(String applicationSecret) {
         when(ninjaProperties.getOrDie(NinjaConstant.applicationSecret))
                .thenReturn(applicationSecret);
         when(ninjaProperties.getBooleanWithDefault(NinjaConstant.applicationCookieEncrypted, false))
                .thenReturn(true);
-        new CookieEncryption(ninjaProperties);
+
+        assertThrows(RuntimeException.class, () -> new CookieEncryption(ninjaProperties));
     }
-    
-    @Test(expected = RuntimeException.class)
-    public void testThatEncryptionFailsWhenSecretTooSmall() {
-        String applicationSecret = "1234";
-        when(ninjaProperties.getOrDie(NinjaConstant.applicationSecret))
-               .thenReturn(applicationSecret);
-        when(ninjaProperties.getBooleanWithDefault(NinjaConstant.applicationCookieEncrypted, false))
-               .thenReturn(true);
-        new CookieEncryption(ninjaProperties);
-    }
-    
-    
-    
+
 }

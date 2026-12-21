@@ -16,49 +16,30 @@
 
 package ninja.utils;
 
-import static org.junit.Assert.assertEquals;
-
 import org.apache.commons.configuration.Configuration;
-import org.junit.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-public class NinjaConstantTest {
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+class NinjaConstantTest {
     /**
-     * This testcase makes sure that all constants defined
-     * in NinjaConstant are working.
-     * 
-     * File conf/all_constants.conf simply contains all contstants.
-     * We simply read them in and check if the constants are okay.
-     * 
-     * Aim is to prevent stupid spelling mistakes.  
-     * 
+     * conf/all_constants.conf spells every key out by hand, so a typo in {@link NinjaConstant} shows up here.
      */
-    @Test
-    public void testAllConstants() {
+    private final Configuration configuration = SwissKnife.loadConfigurationInUtf8("conf/all_constants.conf");
 
-        
-        Configuration configuration =
-                SwissKnife.loadConfigurationInUtf8("conf/all_constants.conf");
-
-        assertEquals("LANGUAGES", configuration.getString(NinjaConstant.applicationLanguages));
-        
-        assertEquals("PREFIX", configuration.getString(NinjaConstant.applicationCookiePrefix));
-
-        assertEquals("NAME", configuration.getString(NinjaConstant.applicationName));
-        
-        assertEquals("SECRET", configuration.getString(NinjaConstant.applicationSecret));
-        
-        assertEquals("SERVER_NAME", configuration.getString(NinjaConstant.serverName));
-
-        assertEquals(9999, configuration.getInt(NinjaConstant.sessionExpireTimeInSeconds));
-
-        assertEquals(false, configuration.getBoolean(NinjaConstant.sessionSendOnlyIfChanged));
-
-        assertEquals(false, configuration.getBoolean(NinjaConstant.sessionTransferredOverHttpsOnly));
-
-        assertEquals(true,
-                configuration.getBoolean(NinjaConstant.sessionHttpOnly));
-
+    @ParameterizedTest
+    @CsvSource({
+            NinjaConstant.applicationLanguages + ", LANGUAGES",
+            NinjaConstant.applicationCookiePrefix + ", PREFIX",
+            NinjaConstant.applicationName + ", NAME",
+            NinjaConstant.applicationSecret + ", SECRET",
+            NinjaConstant.serverName + ", SERVER_NAME",
+            NinjaConstant.sessionExpireTimeInSeconds + ", 9999",
+            NinjaConstant.sessionSendOnlyIfChanged + ", false",
+            NinjaConstant.sessionTransferredOverHttpsOnly + ", false",
+            NinjaConstant.sessionHttpOnly + ", true"})
+    void constantIsTheKeyUsedInTheConfiguration(String key, String expectedValue) {
+        assertEquals(expectedValue, configuration.getString(key));
     }
-
 }

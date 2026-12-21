@@ -22,8 +22,8 @@ import java.net.URI;
 import ninja.utils.NinjaTestBrowser;
 import ninja.utils.NinjaTestServer;
 
-import org.junit.After;
-import org.junit.Before;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 
 import com.google.inject.Injector;
 
@@ -43,10 +43,10 @@ public class NinjaTest {
 	
 	public NinjaTest() {
 	    //intentionally left emtpy.
-	    //startup stuff is done in @Before method.
+	    //startup stuff is done in @BeforeEach method.
     }
 
-    @Before
+    @BeforeEach
     public final void startupServerAndBrowser() {
         ninjaTestServer = NinjaTestServer.builder().build();
         ninjaTestBrowser = new NinjaTestBrowser();
@@ -84,7 +84,7 @@ public class NinjaTest {
         return ninjaTestServer.getServerAddressAsUri();
     }
 
-    @After
+    @AfterEach
     public final void shutdownServerAndBrowser() {
         if (ninjaTestServer != null) {
             ninjaTestServer.shutdown();

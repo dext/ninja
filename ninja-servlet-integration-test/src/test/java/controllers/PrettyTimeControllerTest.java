@@ -16,122 +16,29 @@
 
 package controllers;
 
-import static org.junit.Assert.assertTrue;
-
 import java.util.Map;
-
 import ninja.NinjaTest;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-import org.junit.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 
-import com.google.common.collect.Maps;
+class PrettyTimeControllerTest extends NinjaTest {
+    @ParameterizedTest
+    @CsvSource({
+            "en-US, 1 day ago",
+            "de-DE, vor 1 Tag",
+            "fr-FR, il y a 1 jour",
+            "it-IT, 1 giorno fa",
+            "zh-CN, 1 天 前",
+            "ja-JP, 1日前",
+            "ko-KO, 1일 전"
+    })
+    void prettyTimeWorks(String acceptLanguage, String expectedText) {
+        String result = ninjaTestBrowser.makeRequest(
+                getServerAddress() + "/prettyTime", Map.of("Accept-Language", acceptLanguage));
 
-public class PrettyTimeControllerTest extends NinjaTest {
-
-    String TEXT_EN = "1 day ago";
-    String TEXT_DE = "vor 1 Tag";
-    String TEXT_FR = "il y a 1 jour";
-    String TEXT_IT = "1 giorno fa";
-    String TEXT_ZH = "1 天 前";
-    String TEXT_JA = "1日前";
-    String TEXT_KO = "1일 전";
-
-    @Test
-    public void testThatPrettyTimeWorksEn() {
-
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Accept-Language", "en-US");
-
-        String result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/prettyTime", headers);
-
-        assertTrue(result
-                .contains(TEXT_EN));
-
+        assertThat(result, containsString(expectedText));
     }
-
-    @Test
-    public void testThatPrettyTimeWorksDe() {
-
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Accept-Language", "de-DE");
-
-        String result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/prettyTime", headers);
-
-        assertTrue(result
-                .contains(TEXT_DE));
-
-    }
-
-    @Test
-    public void testThatPrettyTimeWorksFr() {
-
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Accept-Language", "fr-FR");
-
-        String result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/prettyTime", headers);
-
-        assertTrue(result
-                .contains(TEXT_FR));
-
-    }
-
-    @Test
-    public void testThatPrettyTimeWorksIt() {
-
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Accept-Language", "it-IT");
-
-        String result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/prettyTime", headers);
-
-        assertTrue(result
-                .contains(TEXT_IT));
-
-    }
-
-    @Test
-    public void testThatPrettyTimeWorksZh() {
-
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Accept-Language", "zh-CN");
-
-        String result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/prettyTime", headers);
-
-        assertTrue(result
-                .contains(TEXT_ZH));
-
-    }
-
-    @Test
-    public void testThatPrettyTimeWorksJa() {
-
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Accept-Language", "ja-JP");
-
-        String result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/prettyTime", headers);
-
-        assertTrue(result
-                .contains(TEXT_JA));
-
-    }
-
-    @Test
-    public void testThatPrettyTimeWorksKo() {
-
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Accept-Language", "ko-KO");
-
-        String result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/prettyTime", headers);
-
-        assertTrue(result
-                .contains(TEXT_KO));
-
-    }
-
 }

@@ -21,33 +21,41 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import ninja.Context;
 import ninja.Result;
 import ninja.utils.ResponseStreams;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
 import org.mockito.Mockito;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.mock;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Tests for application/json render.
  */
-public class TemplateEngineJsonTest {
+@ExtendWith(MockitoExtension.class)
+class TemplateEngineJsonTest {
+    @Mock
+    private Context context;
 
-    private final Context context = mock(Context.class);
-    private final ResponseStreams responseStreams = mock(ResponseStreams.class);
-    private final Result result = mock(Result.class);
+    @Mock
+    private ResponseStreams responseStreams;
+
+    @Mock
+    private Result result;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
 
-    @Before
-    public final void setUp() throws IOException {
+    @BeforeEach
+    void setUp() throws IOException {
         TestObject testObj = new TestObject();
         testObj.field1 = "field_one";
         testObj.field2 = "field_two";
@@ -58,22 +66,20 @@ public class TemplateEngineJsonTest {
     }
 
     @Test
-    public void testJsonViewWorks() {
+    void jsonViewWorks() {
         Mockito.<Class<?>>when(result.getJsonView()).thenReturn(View.Public.class);
 
         TemplateEngineJson jsonEngine = new TemplateEngineJson(objectMapper);
         jsonEngine.invoke(context, result);
 
-        String json = new String(outputStream.toByteArray(), UTF_8);
+        String json = outputStream.toString(UTF_8);
         assertTrue(json.contains("field_one"));
         assertFalse(json.contains("field_two"));
 
         verify(context).finalizeHeaders(result);
     }
 
-
     private static class TestObject {
-
         @JsonView(View.Public.class)
         public String field1;
 
@@ -81,10 +87,8 @@ public class TemplateEngineJsonTest {
         public String field2;
     }
 
-
     private static class View {
         public static class Public {}
         public static class Private {}
     }
-
 }

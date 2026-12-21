@@ -16,54 +16,60 @@
 
 package ninja;
 
-import static org.mockito.Mockito.when;
 import ninja.session.Session;
 import ninja.utils.NinjaConstant;
-
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-@RunWith(MockitoJUnitRunner.class)
-public class AuthenticityFilterTest {
-    
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class AuthenticityFilterTest {
     @Mock
     private Context context;
-    
+
     @Mock
     private FilterChain filterChain;
-    
+
     @Mock
     private Session session;
-    
+
     @Mock
     private NinjaDefault ninjaDefault;
-    
+
     private AuthenticityFilter authenticityFilter;
 
-    @Before
-    public final void init() {
-        authenticityFilter = new AuthenticityFilter(ninjaDefault);        
+    @BeforeEach
+    void init() {
+        authenticityFilter = new AuthenticityFilter(ninjaDefault);
     }
-    
+
     @Test
-    public void testAuthenticityFail() {
-        when(context.getParameter(NinjaConstant.AUTHENTICITY_TOKEN)).thenReturn("foo");
-        when(context.getSession()).thenReturn(session);
-        when(context.getSession().getAuthenticityToken()).thenReturn("bar");
-        this.authenticityFilter.filter(filterChain, context);
-        Mockito.verify(ninjaDefault).getForbiddenResult(context);
+    void requestWithTheWrongTokenIsForbidden() {
+        submitToken("foo", "bar");
+
+        verify(ninjaDefault).getForbiddenResult(context);
+        verifyNoInteractions(filterChain);
     }
-    
+
     @Test
-    public void testAuthenticityWorks() {
-        when(context.getParameter(NinjaConstant.AUTHENTICITY_TOKEN)).thenReturn("foo");
-        when(context.getSession()).thenReturn(session);
-        when(context.getSession().getAuthenticityToken()).thenReturn("foo");
-        this.authenticityFilter.filter(filterChain, context);
-        Mockito.verify(filterChain).next(context);
+    void requestWithTheSessionTokenPasses() {
+        submitToken("foo", "foo");
+
+        verify(filterChain).next(context);
     }
+
+    private void submitToken(String submittedToken, String sessionToken) {
+        when(context.getParameter(NinjaConstant.AUTHENTICITY_TOKEN)).thenReturn(submittedToken);
+        when(context.getSession()).thenReturn(session);
+        when(session.getAuthenticityToken()).thenReturn(sessionToken);
+
+        authenticityFilter.filter(filterChain, context);
+    }
+
 }

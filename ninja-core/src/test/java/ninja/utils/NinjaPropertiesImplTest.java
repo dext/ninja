@@ -17,106 +17,90 @@
 package ninja.utils;
 
 import com.google.common.collect.ImmutableMap;
-import javax.inject.Named;
-
-import org.junit.After;
-import org.junit.Test;
-
 import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.inject.Inject;
+import javax.inject.Named;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-
-public class NinjaPropertiesImplTest {
-
-    @After
-    public final void tearDown() {
-        // make sure the external conf property is removed after the test.
+class NinjaPropertiesImplTest {
+    @AfterEach
+    void tearDown() {
         System.clearProperty(NinjaProperties.NINJA_EXTERNAL_CONF);
         System.clearProperty(NinjaConstant.MODE_KEY_NAME);
+        System.clearProperty("unit.test.123");
+        System.clearProperty("%dev.unit.test.123");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"test, test_testproperty", "dev, dev_testproperty", "prod, testproperty_without_prefix"})
+    void readsTheValueOfTheCurrentMode(NinjaMode mode, String expectedValue) {
+        assertThat(NinjaPropertiesImpl.builder().withMode(mode).build().get("testproperty")).isEqualTo(expectedValue);
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"dev", "prod"})
+    void readsAValueThatIsTheSameInEveryMode(NinjaMode mode) {
+        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(mode).build();
+
+        assertThat(ninjaProperties.get(NinjaConstant.applicationSecret)).isEqualTo("secret");
     }
 
     @Test
-    public void testSkippingThroughModesWorks() {
-
-        // check that mode tests works:
-        NinjaPropertiesImpl ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
-        assertThat(ninjaPropertiesImpl.get("testproperty")).isEqualTo("test_testproperty");
-
-        // check that mode dev works:
-        ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
-        assertThat(ninjaPropertiesImpl.get("testproperty")).isEqualTo("dev_testproperty");
-        assertThat(ninjaPropertiesImpl.get(NinjaConstant.applicationSecret)).isEqualTo("secret");
-
-        // and in a completely different mode with no "%"-prefixed key the
-        // default value use used
-        ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.prod).build();
-        assertThat(ninjaPropertiesImpl.get("testproperty")).isEqualTo("testproperty_without_prefix");
-        assertThat(ninjaPropertiesImpl.get(NinjaConstant.applicationSecret)).isEqualTo("secret");
-
-        // tear down
-        System.clearProperty(NinjaConstant.MODE_KEY_NAME);
-
-    }
-
-    @Test(expected = RuntimeException.class)
-    public void testGetOrDie() {
-
+    void getOrDie() {
         NinjaPropertiesImpl ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
 
         assertThat(ninjaPropertiesImpl.getOrDie("testproperty")).isEqualTo("dev_testproperty");
 
-        ninjaPropertiesImpl.getOrDie("a_propert_that_is_not_in_the_file");
+        assertThrows(RuntimeException.class, () -> ninjaPropertiesImpl.getOrDie("a_propert_that_is_not_in_the_file"));
     }
 
     @Test
-    public void testGetBooleanParsing() {
-
+    void getBooleanParsing() {
         NinjaPropertiesImpl ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
         assertThat(ninjaPropertiesImpl.getBoolean("booleanTestTrue")).isTrue();
 
         assertThat(ninjaPropertiesImpl.getBoolean("booleanTestFalse")).isFalse();
 
         assertThat(ninjaPropertiesImpl.getBoolean("booleanNotValid")).isNull();
-
     }
 
-    @Test(expected = RuntimeException.class)
-    public void testGetBooleanOrDie() {
-
+    @Test
+    void getBooleanOrDie() {
         NinjaPropertiesImpl ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
 
         assertThat(ninjaPropertiesImpl.getBooleanOrDie("booleanTestTrue")).isTrue();
 
-        ninjaPropertiesImpl.getBooleanOrDie("booleanNotValid");
-
+        assertThrows(RuntimeException.class, () -> ninjaPropertiesImpl.getBooleanOrDie("booleanNotValid"));
     }
 
     @Test
-    public void testGetIntegerParsing() {
-
+    void getIntegerParsing() {
         NinjaPropertiesImpl ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
 
-        assertThat(ninjaPropertiesImpl.getInteger("integerTest")).isEqualTo(new Integer(123456789));
+        assertThat(ninjaPropertiesImpl.getInteger("integerTest")).isEqualTo(123456789);
 
         assertThat(ninjaPropertiesImpl.getInteger("integerNotValid")).isNull();
-
-    }
-
-    @Test(expected = RuntimeException.class)
-    public void testGetIntegerDie() {
-
-        NinjaPropertiesImpl ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
-
-        assertThat(ninjaPropertiesImpl.getIntegerOrDie("integerTest")).isEqualTo(new Integer(123456789));
-
-        ninjaPropertiesImpl.getIntegerOrDie("integerNotValid");
-
     }
 
     @Test
-    public void testPropertiesBoundInGuice() {
+    void getIntegerOrDie() {
+        NinjaPropertiesImpl ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
+
+        assertThat(ninjaPropertiesImpl.getIntegerOrDie("integerTest")).isEqualTo(123456789);
+
+        assertThrows(RuntimeException.class, () -> ninjaPropertiesImpl.getIntegerOrDie("integerNotValid"));
+    }
+
+    @Test
+    void propertiesBoundInGuice() {
         final NinjaPropertiesImpl props = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
         MockService service = Guice.createInjector(new AbstractModule() {
             @Override
@@ -135,27 +119,22 @@ public class NinjaPropertiesImplTest {
     }
 
     @Test
-    public void testReferenciningOfPropertiesWorks() {
-
-        // instantiate the properties:
+    void referencingOfPropertiesWorks() {
         NinjaProperties ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
 
         // this is testing if referencing of properties works with external
         // configurations
         // and application.conf: (fullServerName=${serverName}:${serverPort})
         assertThat(ninjaProperties.get("fullServerName")).isEqualTo("http://myserver.com:80");
-
     }
 
     @Test
-    public void testLoadingOfExternalConfFile() {
-
+    void loadingOfExternalConfFile() {
         // we can set an external conf file by setting the following system
         // property:
         System.setProperty(NinjaProperties.NINJA_EXTERNAL_CONF,
                 "conf/heroku.conf");
 
-        // instantiate the properties:
         NinjaProperties ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
 
         // we expect that the original application secret gets overwritten:
@@ -168,12 +147,10 @@ public class NinjaPropertiesImplTest {
         // configurations
         // and application.conf (fullServerName=${serverName}:${serverPort})
         assertThat(ninjaProperties.get("fullServerName")).isEqualTo("http://myapp.herokuapp.com:80");
-
     }
-    
-    @Test
-    public void testLoadingOfExternalConfFileOverridesSystemProperty() {
 
+    @Test
+    void loadingOfExternalConfFileOverridesSystemProperty() {
         // we can set an external conf file by setting the following system property
         System.setProperty(NinjaProperties.NINJA_EXTERNAL_CONF,
                 "conf/filedoesnotexist.conf");
@@ -194,18 +171,15 @@ public class NinjaPropertiesImplTest {
         // configurations
         // and application.conf (fullServerName=${serverName}:${serverPort})
         assertThat(ninjaProperties.get("fullServerName")).isEqualTo("http://myapp.herokuapp.com:80");
-
     }
 
     @Test
-    public void testLoadingOfExternalConfigurationFileWorksAndPrefixedConfigurationsSetRead() {
-
+    void loadingOfExternalConfigurationFileWorksAndPrefixedConfigurationsSetRead() {
         // we can set an external conf file by setting the following system
         // property:
         System.setProperty(NinjaProperties.NINJA_EXTERNAL_CONF,
                 "conf/heroku.conf");
 
-        // instantiate the properties:
         NinjaProperties ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
 
         // this is testing if referencing of properties works with external
@@ -214,35 +188,26 @@ public class NinjaPropertiesImplTest {
         // It also will be different as we are in "test" mode:
         // "myapp-test" is the important thing here.
         assertThat(ninjaProperties.get("fullServerName")).isEqualTo("http://myapp-test.herokuapp.com:80");
-
     }
 
     @Test
-    public void testUft8Works() {
-
+    void utf8Works() {
         NinjaProperties ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
         // We test this: utf8Test=this is utf8: öäü
         assertThat(ninjaProperties.get("utf8Test")).isEqualTo("this is utf8: öäü");
-
     }
 
-    @Test(expected = RuntimeException.class)
-    public void testExernalConfigLoadingBreaksWhenFileDoesNotExist() {
-
+    @Test
+    void externalConfigLoadingBreaksWhenFileDoesNotExist() {
         // we can set an external conf file by setting the following system
         // property:
         System.setProperty(NinjaProperties.NINJA_EXTERNAL_CONF, "conf/non_existing.conf");
 
-        // instantiate the properties:
-        NinjaProperties ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
-
-        // now a runtime exception must be thrown.
+        assertThrows(RuntimeException.class, () -> NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build());
     }
 
     @Test
-    public void testGetWithDefault() {
-
-        // instantiate the properties:
+    void getWithDefault() {
         NinjaProperties ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
 
         // test default works when property not there:
@@ -250,13 +215,10 @@ public class NinjaPropertiesImplTest {
 
         // test default works when property is there: => we are int dev mode...
         assertThat(ninjaProperties.getWithDefault("testproperty", "default")).isEqualTo("dev_testproperty");
-
     }
 
     @Test
-    public void testGetIntegerWithDefault() {
-
-        // instantiate the properties:
+    void getIntegerWithDefault() {
         NinjaProperties ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
 
         // test default works when property not there:
@@ -264,13 +226,10 @@ public class NinjaPropertiesImplTest {
 
         // test default works when property is there:
         assertThat(ninjaProperties.getIntegerWithDefault("integerTest", 1)).isEqualTo(Integer.valueOf(123456789));
-
     }
 
     @Test
-    public void testGetBooleanWithDefault() {
-
-        // instantiate the properties:
+    void getBooleanWithDefault() {
         NinjaProperties ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
 
         // test default works when property not there:
@@ -278,78 +237,63 @@ public class NinjaPropertiesImplTest {
 
         // test default works when property is there:
         assertThat(ninjaProperties.getBooleanWithDefault("booleanTestTrue", false)).isTrue();
-
     }
 
     @Test
-    public void testGetStringArrayWorks() {
-
-        // instantiate the properties:
+    void getStringArrayWorks() {
         NinjaProperties ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
 
         // test default works when property not there:
         assertThat(ninjaProperties.get("getOneElementStringArray")).isEqualTo("one");
         assertThat(ninjaProperties.getStringArray("getOneElementStringArray")[0]).isEqualTo("one");
         assertThat(ninjaProperties.get("getMultipleElementStringArrayWithSpaces")).isEqualTo("one , me");
-        assertThat(ninjaProperties.getStringArray("getMultipleElementStringArrayWithSpaces")[0]).isEqualTo("one");      
-        assertThat(ninjaProperties.getStringArray("getMultipleElementStringArrayWithSpaces")[1]).isEqualTo( "me");
+        assertThat(ninjaProperties.getStringArray("getMultipleElementStringArrayWithSpaces")[0]).isEqualTo("one");
+        assertThat(ninjaProperties.getStringArray("getMultipleElementStringArrayWithSpaces")[1]).isEqualTo("me");
         assertThat(ninjaProperties.get("getMultipleElementStringArrayWithoutSpaces")).isEqualTo("one,me");
         assertThat(ninjaProperties.getStringArray("getMultipleElementStringArrayWithoutSpaces")[0]).isEqualTo("one");
         assertThat(ninjaProperties.getStringArray("getMultipleElementStringArrayWithoutSpaces")[1]).isEqualTo("me");
-
     }
-    
+
     @Test
-    public void systemProperties() {
-        // verify property in external conf is set
-        NinjaProperties ninjaProperties = NinjaPropertiesImpl.builder()
-                .withMode(NinjaMode.dev)
-                .externalConfiguration("conf/system_property.conf")
-                .build();
-        
-        assertThat(ninjaProperties.get("unit.test.123")).isEqualTo("123-value-via-external-conf");
-        
-        // verify system property overrides it
+    void readsAPropertyFromTheExternalConfiguration() {
+        assertThat(devPropertiesWithExternalConf().get("unit.test.123")).isEqualTo("123-value-via-external-conf");
+    }
+
+    @Test
+    void systemPropertyOverridesTheExternalConfiguration() {
         System.setProperty("unit.test.123", "123-value-via-system-property");
-        try {
-            ninjaProperties = NinjaPropertiesImpl.builder()
-                .withMode(NinjaMode.dev)
-                .externalConfiguration("conf/system_property.conf")
-                .build();
-            assertThat(ninjaProperties.get("unit.test.123")).isEqualTo("123-value-via-system-property");
-        } finally {
-            System.clearProperty("unit.test.123");
-        }
-        
-        // verify prefixed system property overrides both
+
+        assertThat(devPropertiesWithExternalConf().get("unit.test.123")).isEqualTo("123-value-via-system-property");
+    }
+
+    @Test
+    void prefixedSystemPropertyOverridesBoth() {
         System.setProperty("unit.test.123", "123-value-via-system-property");
         System.setProperty("%dev.unit.test.123", "123-value-via-prefixed-system-property");
-        try {
-            ninjaProperties = NinjaPropertiesImpl.builder()
-                .withMode(NinjaMode.dev)
-                .externalConfiguration( "conf/system_property.conf")
-                .build();
-            assertThat(ninjaProperties.get("unit.test.123")).isEqualTo("123-value-via-prefixed-system-property");
-        } finally {
-            System.clearProperty("unit.test.123");
-        }
+
+        assertThat(devPropertiesWithExternalConf().get("unit.test.123")).isEqualTo("123-value-via-prefixed-system-property");
     }
-    
+
+    private static NinjaProperties devPropertiesWithExternalConf() {
+        return NinjaPropertiesImpl.builder()
+                .withMode(NinjaMode.dev)
+                .externalConfiguration("conf/system_property.conf")
+                .build();
+    }
+
     @Test
-    public void programmaticallyOverridingProperties_works() {
+    void programmaticallyOverridingPropertiesWorks() {
         // given initially serverPort=80...
         NinjaProperties originalNinjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.dev).build();
         assertThat(originalNinjaProperties.getInteger("serverPort")).isEqualTo(80);
-        
+
         // when
         NinjaProperties actualProperties = NinjaPropertiesImpl.builder()
                 .withMode(NinjaMode.dev)
                 .overrideProperties(ImmutableMap.of("serverPort", "1001"))
                 .build();
-        
+
         // then
         assertThat(actualProperties.getInteger("serverPort")).isEqualTo(1001);
-    
     }
-
 }

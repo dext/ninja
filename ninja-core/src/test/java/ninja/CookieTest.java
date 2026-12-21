@@ -16,53 +16,37 @@
 
 package ninja;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertTrue;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-public class CookieTest {
-
+class CookieTest {
     @Test
-    public void testThatBuilderRejectsNullKeys() {
-        boolean gotException = false;
-        try {
-            Cookie.builder(null, "");
-        } catch (NullPointerException nullPointerException ){
-            gotException = true;
-        }
-        assertTrue(gotException);
-    }
-    
-    @Test
-    public void testThatBuilderRejectsNullValues() {
-        boolean gotException = false;
-        
-        try {
-            Cookie.builder("", null);
-        } catch (NullPointerException nullPointerException ){
-            gotException = true;
-        }
-        
-        assertTrue(gotException);
-    }
-    
-    @Test
-    public void testThatBuilderWorks() {
-        
-           Cookie cookie = Cookie.builder("key", "value").build();
-           
-           assertEquals("key", cookie.getName());
-           assertEquals("value", cookie.getValue());
-           assertEquals(-1, cookie.getMaxAge());
-           assertEquals("/", cookie.getPath());
-           assertEquals(null, cookie.getSameSite());
-
+    void builderRejectsNullKeys() {
+        assertThrows(NullPointerException.class, () -> Cookie.builder(null, ""));
     }
 
     @Test
-    public void builderCopiesSameSite() {
+    void builderRejectsNullValues() {
+        assertThrows(NullPointerException.class, () -> Cookie.builder("", null));
+    }
+
+    @Test
+    void builderSetsNameAndValueAndDefaults() {
+        Cookie cookie = Cookie.builder("key", "value").build();
+
+        assertEquals("key", cookie.getName());
+        assertEquals("value", cookie.getValue());
+        assertEquals(-1, cookie.getMaxAge());
+        assertEquals("/", cookie.getPath());
+        assertNull(cookie.getSameSite());
+    }
+
+    @Test
+    void builderCopiesSameSite() {
         Cookie lax = Cookie.builder("key", "value").setSameSite(Cookie.SameSite.LAX).build();
 
         Cookie copy = Cookie.builder(lax).setMaxAge(0).build();
@@ -71,7 +55,7 @@ public class CookieTest {
     }
 
     @Test
-    public void sameSiteTakesPartInEquals() {
+    void sameSiteTakesPartInEquals() {
         Cookie lax = Cookie.builder("key", "value").setSameSite(Cookie.SameSite.LAX).build();
         Cookie strict = Cookie.builder(lax).setSameSite(Cookie.SameSite.STRICT).build();
 
@@ -79,5 +63,4 @@ public class CookieTest {
         assertEquals(lax, Cookie.builder(lax).build());
         assertEquals(lax.hashCode(), Cookie.builder(lax).build().hashCode());
     }
-
 }

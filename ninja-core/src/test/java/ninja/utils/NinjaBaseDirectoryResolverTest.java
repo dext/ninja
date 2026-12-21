@@ -17,37 +17,36 @@
 package ninja.utils;
 
 import org.hamcrest.Matchers;
-import org.junit.Test;
-import static org.junit.Assert.*;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.*;
 
-@RunWith(MockitoJUnitRunner.class)
-public class NinjaBaseDirectoryResolverTest {
-    
+@ExtendWith(MockitoExtension.class)
+class NinjaBaseDirectoryResolverTest {
     @Mock
     NinjaProperties ninjaProperties;
-    
+
     @Test
-    public void testThatCorrectValueIsReturnedWithDefaultSetup() {
+    void correctValueIsReturnedWithDefaultSetup() {
         NinjaBaseDirectoryResolver ninjaBaseDirectoryResolver = new NinjaBaseDirectoryResolver(ninjaProperties);
-        
+
         String result = ninjaBaseDirectoryResolver.resolveApplicationClassName("conf.Filters");
-        
+
         assertThat(result, Matchers.equalTo("conf.Filters"));
     }
-    
+
     @Test
-    public void testThatCorrectValueIsReturnedWithDifferentBasePackage() {
+    void correctValueIsReturnedWithDifferentBasePackage() {
         Mockito.when(ninjaProperties.get(NinjaConstant.APPLICATION_MODULES_BASE_PACKAGE)).thenReturn("com.example");
         NinjaBaseDirectoryResolver ninjaBaseDirectoryResolver = new NinjaBaseDirectoryResolver(ninjaProperties);
-        
+
         String result = ninjaBaseDirectoryResolver.resolveApplicationClassName("conf.Filters");
-        
+
         assertThat(result, Matchers.equalTo("com.example.conf.Filters"));
     }
-    
 }

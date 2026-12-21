@@ -16,33 +16,29 @@
 
 package ninja.session;
 
-import static org.junit.Assert.assertEquals;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.when;
 import ninja.Context;
 import ninja.Cookie;
-import ninja.Result;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
-import org.hamcrest.CoreMatchers;
-import static org.hamcrest.CoreMatchers.is;
-import org.junit.Assert;
-
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
-import org.mockito.Mockito;
-import static org.mockito.Mockito.times;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import org.mockito.junit.MockitoJUnitRunner;
+import static org.mockito.Mockito.when;
 
-@RunWith(MockitoJUnitRunner.class)
-public class FlashScopeTest {
-
+@ExtendWith(MockitoExtension.class)
+class FlashScopeTest {
     @Mock
     private Context context;
 
@@ -52,16 +48,15 @@ public class FlashScopeTest {
     @Mock
     private NinjaProperties ninjaProperties;
 
-    @Before
-    public final void setUp() {
+    @BeforeEach
+    void setUp() {
         when(ninjaProperties.getOrDie(NinjaConstant.applicationCookiePrefix))
                 .thenReturn("NINJA");
     }
 
     @Test
-    public void testFlashScopeDoesNothingWhenFlashCookieEmpty() {
-
-        FlashScope flashCookie = new FlashScopeImpl(ninjaProperties);
+    void flashScopeDoesNothingWhenFlashCookieEmpty() {
+        FlashScopeImpl flashCookie = new FlashScopeImpl(ninjaProperties);
 
         flashCookie.init(context);
 
@@ -74,9 +69,8 @@ public class FlashScopeTest {
     }
 
     @Test
-    public void testFlashCookieSettingWorks() {
-
-        FlashScope flashCookie = new FlashScopeImpl(ninjaProperties);
+    void flashCookieSettingWorks() {
+        FlashScopeImpl flashCookie = new FlashScopeImpl(ninjaProperties);
 
         flashCookie.init(context);
 
@@ -91,29 +85,24 @@ public class FlashScopeTest {
 
         // verify some stuff on the set cookie
         assertEquals("NINJA_FLASH", cookieCaptor.getValue().getName());
-        assertEquals("hello=flashScope", cookieCaptor.getValue()
-                .getValue());
+        assertEquals("hello=flashScope", cookieCaptor.getValue().getValue());
         assertEquals(-1, cookieCaptor.getValue().getMaxAge());
 
-        assertEquals(1, ((FlashScopeImpl) flashCookie)
-                .getCurrentFlashCookieData().size());
-        assertEquals(1, ((FlashScopeImpl) flashCookie)
-                .getOutgoingFlashCookieData().size());
-
+        assertEquals(1, flashCookie.getCurrentFlashCookieData().size());
+        assertEquals(1, flashCookie.getOutgoingFlashCookieData().size());
     }
 
     @Test
-    public void testThatFlashCookieWorksAndIsActiveOnlyOneTime() {
-        // setup this testmethod
+    void flashCookieWorksAndIsActiveOnlyOneTime() {
         Cookie cookie = Cookie.builder("NINJA_FLASH",
                 "hello=flashScope").build();
         when(context.getCookie("NINJA_FLASH")).thenReturn(cookie);
 
-        FlashScope flashCookie = new FlashScopeImpl(ninjaProperties);
+        FlashScopeImpl flashCookie = new FlashScopeImpl(ninjaProperties);
 
         flashCookie.init(context);
 
-        // make sure the old cookue gets parsed:
+        // make sure the old cookie gets parsed:
         assertEquals("flashScope", flashCookie.get("hello"));
 
         flashCookie.put("another message", "is there...");
@@ -131,24 +120,21 @@ public class FlashScopeTest {
         assertEquals(
                 "another+message=is+there...&yet+another+message=is+there...",
                 cookieCaptor.getValue().getValue());
-        assertEquals(3, ((FlashScopeImpl) flashCookie)
-                .getCurrentFlashCookieData().size());
-        assertEquals(2, ((FlashScopeImpl) flashCookie)
-                .getOutgoingFlashCookieData().size());
+        assertEquals(3, flashCookie.getCurrentFlashCookieData().size());
+        assertEquals(2, flashCookie.getOutgoingFlashCookieData().size());
     }
 
     @Test
-    public void testThatFlashCookieClearWorks() {
-        // setup this testmethod
+    void flashCookieClearWorks() {
         Cookie cookie = Cookie.builder("NINJA_FLASH",
                 "hello=flashScope").build();
         when(context.getCookie("NINJA_FLASH")).thenReturn(cookie);
 
-        FlashScope flashCookie = new FlashScopeImpl(ninjaProperties);
+        FlashScopeImpl flashCookie = new FlashScopeImpl(ninjaProperties);
 
         flashCookie.init(context);
 
-        // make sure the old cookue gets parsed:
+        // make sure the old cookie gets parsed:
         assertEquals("flashScope", flashCookie.get("hello"));
 
         flashCookie.put("funny new flash message", "is there...");
@@ -156,25 +142,21 @@ public class FlashScopeTest {
         // now test clearCurrentFlashCookieData
         flashCookie.clearCurrentFlashCookieData();
 
-        assertEquals(0, ((FlashScopeImpl) flashCookie)
-                .getCurrentFlashCookieData().size());
-        assertEquals(1, ((FlashScopeImpl) flashCookie)
-                .getOutgoingFlashCookieData().size());
-
+        assertEquals(0, flashCookie.getCurrentFlashCookieData().size());
+        assertEquals(1, flashCookie.getOutgoingFlashCookieData().size());
     }
 
     @Test
-    public void testThatFlashCookieClearOfOutgoingWorks() {
-        // setup this testmethod
+    void flashCookieClearOfOutgoingWorks() {
         Cookie cookie = Cookie.builder("NINJA_FLASH",
                 "hello=flashScope").build();
         when(context.getCookie("NINJA_FLASH")).thenReturn(cookie);
 
-        FlashScope flashCookie = new FlashScopeImpl(ninjaProperties);
+        FlashScopeImpl flashCookie = new FlashScopeImpl(ninjaProperties);
 
         flashCookie.init(context);
 
-        // make sure the old cookue gets parsed:
+        // make sure the old cookie gets parsed:
         assertEquals("flashScope", flashCookie.get("hello"));
 
         flashCookie.put("funny new flash message", "is there...");
@@ -182,56 +164,46 @@ public class FlashScopeTest {
         // now test clearCurrentFlashCookieData
         flashCookie.discard();
 
-        assertEquals(2, ((FlashScopeImpl) flashCookie)
-                .getCurrentFlashCookieData().size());
-        assertEquals(0, ((FlashScopeImpl) flashCookie)
-                .getOutgoingFlashCookieData().size());
-
+        assertEquals(2, flashCookie.getCurrentFlashCookieData().size());
+        assertEquals(0, flashCookie.getOutgoingFlashCookieData().size());
     }
 
     @Test
-    public void testThatFlashCookieKeepWorks() {
-        // setup this testmethod
+    void flashCookieKeepWorks() {
         Cookie cookie = Cookie.builder("NINJA_FLASH",
                 "hello=flashScope").build();
         when(context.getCookie("NINJA_FLASH")).thenReturn(cookie);
 
-        FlashScope flashCookie = new FlashScopeImpl(ninjaProperties);
+        FlashScopeImpl flashCookie = new FlashScopeImpl(ninjaProperties);
 
         flashCookie.init(context);
 
-        // make sure the old cookue gets parsed:
+        // make sure the old cookie gets parsed:
         assertEquals("flashScope", flashCookie.get("hello"));
 
         // make sure outgoing is 0
-        assertEquals(1, ((FlashScopeImpl) flashCookie)
-                .getCurrentFlashCookieData().size());
-        assertEquals(0, ((FlashScopeImpl) flashCookie)
-                .getOutgoingFlashCookieData().size());
+        assertEquals(1, flashCookie.getCurrentFlashCookieData().size());
+        assertEquals(0, flashCookie.getOutgoingFlashCookieData().size());
 
         // now call keep.
         flashCookie.keep();
         // => now both queues must be 1
-        assertEquals(1, ((FlashScopeImpl) flashCookie)
-                .getCurrentFlashCookieData().size());
-        assertEquals(1, ((FlashScopeImpl) flashCookie)
-                .getOutgoingFlashCookieData().size());
-
+        assertEquals(1, flashCookie.getCurrentFlashCookieData().size());
+        assertEquals(1, flashCookie.getOutgoingFlashCookieData().size());
     }
 
     @Test
-    public void testThatCorrectMethodOfNinjaPropertiesIsUsedSoThatStuffBreaksWhenPropertyIsAbsent() {
-
-        FlashScope flashCookie = new FlashScopeImpl(ninjaProperties);
+    void correctMethodOfNinjaPropertiesIsUsedSoThatStuffBreaksWhenPropertyIsAbsent() {
+        FlashScopeImpl flashCookie = new FlashScopeImpl(ninjaProperties);
 
         // Make sure that getOrDie has been called. This makes sure we have set
         // a cookie prefix:
         verify(ninjaProperties).getOrDie(NinjaConstant.applicationCookiePrefix);
     }
-    
+
     @Test
-    public void testThatCookieUsesContextPath() {
-        Mockito.when(context.getContextPath()).thenReturn("/my_context");
+    void cookieUsesContextPath() {
+        when(context.getContextPath()).thenReturn("/my_context");
         FlashScope flashScope = new FlashScopeImpl(ninjaProperties);
         flashScope.put("anykey", "anyvalue");
         flashScope.init(context);
@@ -239,11 +211,11 @@ public class FlashScopeTest {
 
         verify(context).addCookie(cookieCaptor.capture());
         Cookie cookie = cookieCaptor.getValue();
-        Assert.assertThat(cookie.getPath(), CoreMatchers.equalTo("/my_context/"));
+        assertThat(cookie.getPath(), equalTo("/my_context/"));
     }
-    
+
     @Test
-    public void removeClearsBothCurrentAndOutgoing() {
+    void removeClearsBothCurrentAndOutgoing() {
         FlashScope flashScope = new FlashScopeImpl(ninjaProperties);
         flashScope.init(context);
         flashScope.put("anykey", "anyvalue");
@@ -251,7 +223,6 @@ public class FlashScopeTest {
         flashScope.save(context);
 
         // cookie will not be created
-        verify(context, times(0)).addCookie(cookieCaptor.capture());
+        verify(context, never()).addCookie(any(Cookie.class));
     }
-
 }

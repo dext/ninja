@@ -16,46 +16,30 @@
 
 package ninja;
 
-import static org.junit.Assert.assertThat;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-import org.hamcrest.CoreMatchers;
-import org.junit.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.is;
 
 /**
  * NOTE: almost all functionality of the route matching is tested via
  * RouteBuilderImplTest.
- * 
+ *
  * @author ra
  */
-public class RouteTest {
-
-    @Test
-    public void convertRawUriToRegex() {
-        
-        assertThat(
-                Route.convertRawUriToRegex("/me/{username: .*}"), 
-                CoreMatchers.equalTo("/me/(.*)")); 
-        
-        assertThat(
-                Route.convertRawUriToRegex("/me/{username: [a-zA-Z][a-zA-Z_0-9]}"), 
-                CoreMatchers.equalTo("/me/([a-zA-Z][a-zA-Z_0-9])")); 
-        
-        assertThat(
-                Route.convertRawUriToRegex("/me/{username}"), 
-                CoreMatchers.equalTo("/me/([^/]*)")); 
-
-        // check regex with escapes/backslashes (\)
-        assertThat(
-                Route.convertRawUriToRegex("/me/{id: \\d+}"),
-                CoreMatchers.equalTo("/me/(\\d+)"));
-
-        // check regex with groups, they should be converted to non-capturing groups
-        // people may want to have both "/users/mike" and "/mike" in one route
-        // https://github.com/ninjaframework/ninja/issues/497
-        assertThat(
-                Route.convertRawUriToRegex("(/users)?/{user}"),
-                CoreMatchers.equalTo("(?:/users)?/([^/]*)")
-        );
+class RouteTest {
+    // Groups in a regex become non-capturing, because people may want both "/users/mike" and "/mike" in one route:
+    // https://github.com/ninjaframework/ninja/issues/497
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            /me/{username: .*},                       /me/(.*)
+            /me/{username: [a-zA-Z][a-zA-Z_0-9]},     /me/([a-zA-Z][a-zA-Z_0-9])
+            /me/{username},                           /me/([^/]*)
+            /me/{id: \\d+},                           /me/(\\d+)
+            (/users)?/{user},                         (?:/users)?/([^/]*)
+            """)
+    void convertsRawUriToRegex(String rawUri, String regex) {
+        assertThat(Route.convertRawUriToRegex(rawUri), is(regex));
     }
-    
 }

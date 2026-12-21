@@ -16,277 +16,155 @@
 
 package ninja.params;
 
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.util.Objects;
 import java.util.UUID;
-import static org.junit.Assert.assertThat;
-
-import org.hamcrest.Matchers;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
-
+import java.util.stream.Stream;
 import ninja.validation.Validation;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-@RunWith(MockitoJUnitRunner.class)
-public class ParamParsersTest {
-
+@ExtendWith(MockitoExtension.class)
+class ParamParsersTest {
     @Mock
     Validation validation;
 
-    @Test
-    public void testBooleanParamParser() {
-        ParamParsers.BooleanParamParser booleanParamParser = new ParamParsers.BooleanParamParser();
-
-        assertThat(booleanParamParser.getParsedType(), Matchers.is(Boolean.class));
-
-        assertThat(booleanParamParser.parseParameter("param1", null, validation), Matchers.nullValue());
-        assertThat(booleanParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.nullValue());
-        assertThat(booleanParamParser.parseParameter("param1", "123123", validation), Matchers.nullValue());
-        assertThat(booleanParamParser.parseParameter("param1", "-", validation), Matchers.nullValue());
-        assertThat(booleanParamParser.parseParameter("param1", "+", validation), Matchers.nullValue());
-
-        assertThat(booleanParamParser.parseParameter("param1", "true", validation), Matchers.is(Boolean.TRUE));
-        assertThat(booleanParamParser.parseParameter("param1", "TRUE", validation), Matchers.is(Boolean.TRUE));
-
-        assertThat(booleanParamParser.parseParameter("param1", "false", validation), Matchers.is(Boolean.FALSE));
-        assertThat(booleanParamParser.parseParameter("param1", "FALSE", validation), Matchers.is(Boolean.FALSE));
+    @ParameterizedTest(name = "{0} gives a {1}")
+    @MethodSource
+    void knowsItsParsedType(ParamParser<?> parser, Class<?> expectedType) {
+        assertEquals(expectedType, parser.getParsedType());
     }
 
-    @Test
-    public void testPrimitiveBooleanParamParser() {
-        ParamParsers.PrimitiveBooleanParamParser booleanParamParser = new ParamParsers.PrimitiveBooleanParamParser();
-
-        assertThat(booleanParamParser.getParsedType(), Matchers.is(Boolean.class));
-
-        // No null for primitives
-        assertThat(booleanParamParser.parseParameter("param1", null, validation), Matchers.is(Boolean.FALSE));
-        assertThat(booleanParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.is(Boolean.FALSE));
-        assertThat(booleanParamParser.parseParameter("param1", "123123", validation), Matchers.is(Boolean.FALSE));
-        assertThat(booleanParamParser.parseParameter("param1", "-", validation), Matchers.is(Boolean.FALSE));
-        assertThat(booleanParamParser.parseParameter("param1", "+", validation), Matchers.is(Boolean.FALSE));
-
-        assertThat(booleanParamParser.parseParameter("param1", "true", validation), Matchers.is(Boolean.TRUE));
-        assertThat(booleanParamParser.parseParameter("param1", "TRUE", validation), Matchers.is(Boolean.TRUE));
-
-        assertThat(booleanParamParser.parseParameter("param1", "false", validation), Matchers.is(Boolean.FALSE));
-        assertThat(booleanParamParser.parseParameter("param1", "FALSE", validation), Matchers.is(Boolean.FALSE));
+    static Stream<Arguments> knowsItsParsedType() {
+        return Stream.of(
+                parser(new ParamParsers.BooleanParamParser(), Boolean.class),
+                parser(new ParamParsers.PrimitiveBooleanParamParser(), Boolean.class),
+                parser(new ParamParsers.StringParamParser(), String.class),
+                parser(new ParamParsers.EmptyStringParamParser(), String.class),
+                parser(new ParamParsers.IntegerParamParser(), Integer.class),
+                parser(new ParamParsers.PrimitiveIntegerParamParser(), Integer.class),
+                parser(new ParamParsers.ShortParamParser(), Short.class),
+                parser(new ParamParsers.PrimitiveShortParamParser(), Short.class),
+                parser(new ParamParsers.LongParamParser(), Long.class),
+                parser(new ParamParsers.PrimitiveLongParamParser(), Long.class),
+                parser(new ParamParsers.FloatParamParser(), Float.class),
+                parser(new ParamParsers.PrimitiveFloatParamParser(), Float.class),
+                parser(new ParamParsers.DoubleParamParser(), Double.class),
+                parser(new ParamParsers.PrimitiveDoubleParamParser(), Double.class),
+                parser(new ParamParsers.UUIDParamParser(), UUID.class));
     }
 
-    @Test
-    public void testStringParamParser() {
-        ParamParsers.StringParamParser stringParamParser = new ParamParsers.StringParamParser();
-
-        assertThat(stringParamParser.getParsedType(), Matchers.is(String.class));
-
-        assertThat(stringParamParser.parseParameter("param1", null, validation), Matchers.nullValue());
-        assertThat(stringParamParser.parseParameter("param1", "", validation), Matchers.nullValue());
-        assertThat(stringParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.is(new String("asdfasdf")));
+    private static Arguments parser(ParamParser<?> parser, Class<?> expectedType) {
+        return arguments(named(parser.getClass().getSimpleName(), parser), expectedType);
     }
 
-    @Test
-    public void testEmptyStringParamParser() {
-        ParamParsers.EmptyStringParamParser stringParamParser = new ParamParsers.EmptyStringParamParser();
-
-        assertThat(stringParamParser.getParsedType(), Matchers.is(String.class));
-
-        assertThat(stringParamParser.parseParameter("param1", null, validation), Matchers.nullValue());
-        assertThat(stringParamParser.parseParameter("param1", "", validation), Matchers.emptyString());
-        assertThat(stringParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.is(new String("asdfasdf")));
-    }
-    
-    @Test
-    public void testIntegerParamParser() {
-        ParamParsers.IntegerParamParser integerParamParser = new ParamParsers.IntegerParamParser();
-
-        assertThat(integerParamParser.getParsedType(), Matchers.is(Integer.class));
-
-        assertThat(integerParamParser.parseParameter("param1", null, validation), Matchers.nullValue());
-        assertThat(integerParamParser.parseParameter("param1", "", validation), Matchers.nullValue());
-        assertThat(integerParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.nullValue());
-
-        assertThat(integerParamParser.parseParameter("param1", "0", validation), Matchers.is(new Integer(0)));
-        assertThat(integerParamParser.parseParameter("param1", "000", validation), Matchers.is(new Integer(0)));
-        assertThat(integerParamParser.parseParameter("param1", "123", validation), Matchers.is(new Integer(123)));
-        assertThat(integerParamParser.parseParameter("param1", "-123", validation), Matchers.is(new Integer(-123)));
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            ,
+            asdfasdf,
+            123123,
+            -,
+            +,
+            true,     true
+            TRUE,     true
+            false,    false
+            FALSE,    false
+            """)
+    void parsesBooleans(String text, Boolean expected) {
+        assertThat(parse(new ParamParsers.BooleanParamParser(), text), is(expected));
+        assertThat(parse(new ParamParsers.PrimitiveBooleanParamParser(), text), is(Objects.requireNonNullElse(expected, false)));
     }
 
-    @Test
-    public void testPrimitiveIntegerParamParser() {
-        ParamParsers.PrimitiveIntegerParamParser integerParamParser = new ParamParsers.PrimitiveIntegerParamParser();
-
-        assertThat(integerParamParser.getParsedType(), Matchers.is(Integer.class));
-
-        // No null form primitives
-        assertThat(integerParamParser.parseParameter("param1", null, validation), Matchers.is((int) 0));
-        assertThat(integerParamParser.parseParameter("param1", "", validation), Matchers.is((int) 0));
-        assertThat(integerParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.is((int) 0));
-
-        assertThat(integerParamParser.parseParameter("param1", "0", validation), Matchers.is((int) 0));
-        assertThat(integerParamParser.parseParameter("param1", "000", validation), Matchers.is((int) 0));
-        assertThat(integerParamParser.parseParameter("param1", "123", validation), Matchers.is((int) 123));
-        assertThat(integerParamParser.parseParameter("param1", "-123", validation), Matchers.is((int) -123));
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            ,         ,
+            '',       ,         ''
+            asdfasdf, asdfasdf, asdfasdf
+            """)
+    void parsesStrings(String text, String expected, String expectedWhenEmptyIsAllowed) {
+        assertThat(parse(new ParamParsers.StringParamParser(), text), is(expected));
+        assertThat(parse(new ParamParsers.EmptyStringParamParser(), text), is(expectedWhenEmptyIsAllowed));
     }
 
-    @Test
-    public void testShortParamParser() {
-        ParamParsers.ShortParamParser shortParamParser = new ParamParsers.ShortParamParser();
-
-        assertThat(shortParamParser.getParsedType(), Matchers.is(Short.class));
-
-        assertThat(shortParamParser.parseParameter("param1", null, validation), Matchers.nullValue());
-        assertThat(shortParamParser.parseParameter("param1", "", validation), Matchers.nullValue());
-        assertThat(shortParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.nullValue());
-
-        assertThat(shortParamParser.parseParameter("param1", "0", validation), Matchers.is(new Short((short) 0)));
-        assertThat(shortParamParser.parseParameter("param1", "000", validation), Matchers.is(new Short((short) 0)));
-        assertThat(shortParamParser.parseParameter("param1", "123", validation), Matchers.is(new Short((short) 123)));
-        assertThat(shortParamParser.parseParameter("param1", "-123", validation), Matchers.is(new Short((short) -123)));
+    /** A primitive cannot be null: what the boxed parser reads as null is 0 there. */
+    @Retention(RetentionPolicy.RUNTIME)
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            ,
+            '',
+            asdfasdf,
+            0,        0
+            000,      0
+            123,      123
+            -123,     -123
+            """)
+    @interface WholeNumberTest {
     }
 
-    @Test
-    public void testPrimitiveShortParamParser() {
-        ParamParsers.PrimitiveShortParamParser shortParamParser = new ParamParsers.PrimitiveShortParamParser();
-
-        assertThat(shortParamParser.getParsedType(), Matchers.is(Short.class));
-
-        // No null form primitives
-        assertThat(shortParamParser.parseParameter("param1", null, validation), Matchers.is((short) 0));
-        assertThat(shortParamParser.parseParameter("param1", "", validation), Matchers.is((short) 0));
-        assertThat(shortParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.is((short) 0));
-
-        assertThat(shortParamParser.parseParameter("param1", "0", validation), Matchers.is((short) 0));
-        assertThat(shortParamParser.parseParameter("param1", "000", validation), Matchers.is((short) 0));
-        assertThat(shortParamParser.parseParameter("param1", "123", validation), Matchers.is((short) 123));
-        assertThat(shortParamParser.parseParameter("param1", "-123", validation), Matchers.is((short) -123));
-    }
-    
-    @Test
-    public void testLongParamParser() {
-        ParamParsers.LongParamParser longParamParser = new ParamParsers.LongParamParser();
-
-        assertThat(longParamParser.getParsedType(), Matchers.is(Long.class));
-
-        assertThat(longParamParser.parseParameter("param1", null, validation), Matchers.nullValue());
-        assertThat(longParamParser.parseParameter("param1", "", validation), Matchers.nullValue());
-        assertThat(longParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.nullValue());
-
-        assertThat(longParamParser.parseParameter("param1", "0", validation), Matchers.is(new Long(0)));
-        assertThat(longParamParser.parseParameter("param1", "000", validation), Matchers.is(new Long(0)));
-        assertThat(longParamParser.parseParameter("param1", "123", validation), Matchers.is(new Long(123)));
-        assertThat(longParamParser.parseParameter("param1", "-123", validation), Matchers.is(new Long(-123)));
+    @Retention(RetentionPolicy.RUNTIME)
+    @WholeNumberTest
+    @CsvSource(textBlock = """
+            0.1,      0.1
+            123.1,    123.1
+            -123.1,   -123.1
+            """)
+    @interface DecimalNumberTest {
     }
 
-    @Test
-    public void testPrimitiveLongParamParser() {
-        ParamParsers.PrimitiveLongParamParser longParamParser = new ParamParsers.PrimitiveLongParamParser();
-
-        assertThat(longParamParser.getParsedType(), Matchers.is(Long.class));
-
-        // No null form primitives
-        assertThat(longParamParser.parseParameter("param1", null, validation), Matchers.is(new Long(0)));
-        assertThat(longParamParser.parseParameter("param1", "", validation), Matchers.is(new Long(0)));
-        assertThat(longParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.is(new Long(0)));
-
-        assertThat(longParamParser.parseParameter("param1", "0", validation), Matchers.is(new Long(0)));
-        assertThat(longParamParser.parseParameter("param1", "000", validation), Matchers.is(new Long(0)));
-        assertThat(longParamParser.parseParameter("param1", "123", validation), Matchers.is(new Long(123)));
-        assertThat(longParamParser.parseParameter("param1", "-123", validation), Matchers.is(new Long(-123)));
+    @WholeNumberTest
+    void parsesIntegers(String text, Integer expected) {
+        assertThat(parse(new ParamParsers.IntegerParamParser(), text), is(expected));
+        assertThat(parse(new ParamParsers.PrimitiveIntegerParamParser(), text), is(Objects.requireNonNullElse(expected, 0)));
     }
 
-    @Test
-    public void testFloatParamParser() {
-        ParamParsers.FloatParamParser floatParamParser = new ParamParsers.FloatParamParser();
-
-        assertThat(floatParamParser.getParsedType(), Matchers.is(Float.class));
-
-        assertThat(floatParamParser.parseParameter("param1", null, validation), Matchers.nullValue());
-        assertThat(floatParamParser.parseParameter("param1", "", validation), Matchers.nullValue());
-        assertThat(floatParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.nullValue());
-
-        assertThat(floatParamParser.parseParameter("param1", "0", validation), Matchers.is(new Float(0)));
-        assertThat(floatParamParser.parseParameter("param1", "000", validation), Matchers.is(new Float(0)));
-        assertThat(floatParamParser.parseParameter("param1", "123", validation), Matchers.is(new Float(123)));
-        assertThat(floatParamParser.parseParameter("param1", "-123", validation), Matchers.is(new Float(-123)));
-
-        assertThat(floatParamParser.parseParameter("param1", "0.1", validation), Matchers.is(new Float(0.1)));
-        assertThat(floatParamParser.parseParameter("param1", "123.1", validation), Matchers.is(new Float(123.1)));
-        assertThat(floatParamParser.parseParameter("param1", "-123.1", validation), Matchers.is(new Float(-123.1)));
+    @WholeNumberTest
+    void parsesShorts(String text, Short expected) {
+        assertThat(parse(new ParamParsers.ShortParamParser(), text), is(expected));
+        assertThat(parse(new ParamParsers.PrimitiveShortParamParser(), text), is(Objects.requireNonNullElse(expected, (short) 0)));
     }
 
-    @Test
-    public void testPrimitiveFloatParamParser() {
-        ParamParsers.PrimitiveFloatParamParser floatParamParser = new ParamParsers.PrimitiveFloatParamParser();
-
-        assertThat(floatParamParser.getParsedType(), Matchers.is(Float.class));
-
-        // No null form primitives
-        assertThat(floatParamParser.parseParameter("param1", null, validation), Matchers.is(new Float(0)));
-        assertThat(floatParamParser.parseParameter("param1", "", validation), Matchers.is(new Float(0)));
-        assertThat(floatParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.is(new Float(0)));
-
-        assertThat(floatParamParser.parseParameter("param1", "0", validation), Matchers.is(new Float(0)));
-        assertThat(floatParamParser.parseParameter("param1", "000", validation), Matchers.is(new Float(0)));
-        assertThat(floatParamParser.parseParameter("param1", "123", validation), Matchers.is(new Float(123)));
-        assertThat(floatParamParser.parseParameter("param1", "-123", validation), Matchers.is(new Float(-123)));
-
-        assertThat(floatParamParser.parseParameter("param1", "0.1", validation), Matchers.is(new Float(0.1)));
-        assertThat(floatParamParser.parseParameter("param1", "123.1", validation), Matchers.is(new Float(123.1)));
-        assertThat(floatParamParser.parseParameter("param1", "-123.1", validation), Matchers.is(new Float(-123.1)));
+    @WholeNumberTest
+    void parsesLongs(String text, Long expected) {
+        assertThat(parse(new ParamParsers.LongParamParser(), text), is(expected));
+        assertThat(parse(new ParamParsers.PrimitiveLongParamParser(), text), is(Objects.requireNonNullElse(expected, 0L)));
     }
 
-    @Test
-    public void testDoubleParamParser() {
-        ParamParsers.DoubleParamParser doubleParamParser = new ParamParsers.DoubleParamParser();
-
-        assertThat(doubleParamParser.getParsedType(), Matchers.is(Double.class));
-
-        assertThat(doubleParamParser.parseParameter("param1", null, validation), Matchers.nullValue());
-        assertThat(doubleParamParser.parseParameter("param1", "", validation), Matchers.nullValue());
-        assertThat(doubleParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.nullValue());
-
-        assertThat(doubleParamParser.parseParameter("param1", "0", validation), Matchers.is(new Double(0)));
-        assertThat(doubleParamParser.parseParameter("param1", "000", validation), Matchers.is(new Double(0)));
-        assertThat(doubleParamParser.parseParameter("param1", "123", validation), Matchers.is(new Double(123)));
-        assertThat(doubleParamParser.parseParameter("param1", "-123", validation), Matchers.is(new Double(-123)));
-
-        assertThat(doubleParamParser.parseParameter("param1", "0.1", validation), Matchers.is(new Double(0.1)));
-        assertThat(doubleParamParser.parseParameter("param1", "123.1", validation), Matchers.is(new Double(123.1)));
-        assertThat(doubleParamParser.parseParameter("param1", "-123.1", validation), Matchers.is(new Double(-123.1)));
+    @DecimalNumberTest
+    void parsesFloats(String text, Float expected) {
+        assertThat(parse(new ParamParsers.FloatParamParser(), text), is(expected));
+        assertThat(parse(new ParamParsers.PrimitiveFloatParamParser(), text), is(Objects.requireNonNullElse(expected, 0F)));
     }
 
-    @Test
-    public void testPrimitiveDoubleParamParser() {
-        ParamParsers.PrimitiveDoubleParamParser doubleParamParser = new ParamParsers.PrimitiveDoubleParamParser();
-
-        assertThat(doubleParamParser.getParsedType(), Matchers.is(Double.class));
-
-        // No null form primitives
-        assertThat(doubleParamParser.parseParameter("param1", null, validation), Matchers.is(new Double(0)));
-        assertThat(doubleParamParser.parseParameter("param1", "", validation), Matchers.is(new Double(0)));
-        assertThat(doubleParamParser.parseParameter("param1", "asdfasdf", validation), Matchers.is(new Double(0)));
-
-        assertThat(doubleParamParser.parseParameter("param1", "0", validation), Matchers.is(new Double(0)));
-        assertThat(doubleParamParser.parseParameter("param1", "000", validation), Matchers.is(new Double(0)));
-        assertThat(doubleParamParser.parseParameter("param1", "123", validation), Matchers.is(new Double(123)));
-        assertThat(doubleParamParser.parseParameter("param1", "-123", validation), Matchers.is(new Double(-123)));
-
-        assertThat(doubleParamParser.parseParameter("param1", "0.1", validation), Matchers.is(new Double(0.1)));
-        assertThat(doubleParamParser.parseParameter("param1", "123.1", validation), Matchers.is(new Double(123.1)));
-        assertThat(doubleParamParser.parseParameter("param1", "-123.1", validation), Matchers.is(new Double(-123.1)));
+    @DecimalNumberTest
+    void parsesDoubles(String text, Double expected) {
+        assertThat(parse(new ParamParsers.DoubleParamParser(), text), is(expected));
+        assertThat(parse(new ParamParsers.PrimitiveDoubleParamParser(), text), is(Objects.requireNonNullElse(expected, 0D)));
     }
-    
-    @Test
-    public void testUUIDParamParser() {
-        ParamParsers.UUIDParamParser uuidParamParser = new ParamParsers.UUIDParamParser();
 
-        assertThat(uuidParamParser.getParsedType(), Matchers.is(UUID.class));
-        assertThat(uuidParamParser.parseParameter("param1", null, validation), is(nullValue()));
-        assertThat(uuidParamParser.parseParameter("param1", "", validation), is(nullValue()));
-        assertThat(uuidParamParser.parseParameter("param1", "asdfasdf", validation), is(nullValue()));
-        assertThat(uuidParamParser.parseParameter("param1", "fe45481f-ed31-40e4-9bca-9cec383302c2", validation),
-            is(UUID.fromString("fe45481f-ed31-40e4-9bca-9cec383302c2")));
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            ,
+            '',
+            asdfasdf,
+            fe45481f-ed31-40e4-9bca-9cec383302c2, fe45481f-ed31-40e4-9bca-9cec383302c2
+            """)
+    void parsesUuids(String text, UUID expected) {
+        assertThat(parse(new ParamParsers.UUIDParamParser(), text), is(expected));
     }
-    
+
+    private <T> T parse(ParamParser<T> parser, String text) {
+        return parser.parseParameter("param1", text, validation);
+    }
 }

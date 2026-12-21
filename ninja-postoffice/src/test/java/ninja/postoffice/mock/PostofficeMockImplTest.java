@@ -16,71 +16,45 @@
 
 package ninja.postoffice.mock;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 import ninja.postoffice.Mail;
-import ninja.postoffice.Postoffice;
 import ninja.postoffice.common.MailImpl;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.hasItem;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
-public class PostofficeMockImplTest {
+class PostofficeMockImplTest {
+    private final PostofficeMockImpl postoffice = new PostofficeMockImpl();
 
     @Test
-    public void testSending() throws Exception {
+    void keepsTheLastSentMail() throws Exception {
+        assertNull(postoffice.getLastSentMail());
 
-        // ////////////////////////////////////////////////////////////////////
-        // Setup the mockpostoffice
-        // ////////////////////////////////////////////////////////////////////
-        Postoffice postoffice = new PostofficeMockImpl();
+        postoffice.send(mail("first mail"));
+        assertLastSentMail("first mail");
 
-        // /////////////////////////////////////////////////////////////////////
-        // Sending of first mail.
-        // /////////////////////////////////////////////////////////////////////
-        Mail firstMail = new MailImpl();
-
-        firstMail.setSubject("first mail");
-        firstMail.addTo("to@localhost");
-        firstMail.setFrom("from@localhost");
-        firstMail.setBodyText("simple body text");
-
-        // make sure that mocked mailer did not send email previously
-        assertEquals(null, ((PostofficeMockImpl) postoffice).getLastSentMail());
-
-        postoffice.send(firstMail);
-
-        // and test that mail has been sent.
-        assertEquals("first mail", ((PostofficeMockImpl) postoffice).getLastSentMail().getSubject());
-        assertTrue(((PostofficeMockImpl) postoffice).getLastSentMail().getTos()
-                .contains("to@localhost"));
-        assertTrue(((PostofficeMockImpl) postoffice).getLastSentMail().getFrom().equals(
-                "from@localhost"));
-        assertTrue(((PostofficeMockImpl) postoffice).getLastSentMail().getBodyText().equals(
-                "simple body text"));
-
-        // /////////////////////////////////////////////////////////////////////
-        // Sending of another mail. Check that mock mailer handles repeated
-        // sending correctly.
-        // /////////////////////////////////////////////////////////////////////
-        Mail secondMail = new MailImpl();
-
-        secondMail.setSubject("second mail");
-        secondMail.addTo("to@localhost");
-        secondMail.setFrom("from@localhost");
-        secondMail.setBodyText("simple body text");
-
-        // send simple mail via mocked postoffice
-        postoffice.send(secondMail);
-
-        // and test that mail has been sent.
-        assertEquals("second mail", ((PostofficeMockImpl) postoffice).getLastSentMail().getSubject());
-        assertTrue(((PostofficeMockImpl) postoffice).getLastSentMail().getTos()
-                .contains("to@localhost"));
-        assertTrue(((PostofficeMockImpl) postoffice).getLastSentMail().getFrom().equals(
-                "from@localhost"));
-        assertTrue(((PostofficeMockImpl) postoffice).getLastSentMail().getBodyText().equals(
-                "simple body text"));
-
+        postoffice.send(mail("second mail"));
+        assertLastSentMail("second mail");
     }
 
+    private static Mail mail(String subject) {
+        Mail mail = new MailImpl();
+        mail.setSubject(subject);
+        mail.addTo("to@localhost");
+        mail.setFrom("from@localhost");
+        mail.setBodyText("simple body text");
+        return mail;
+    }
+
+    private void assertLastSentMail(String expectedSubject) {
+        Mail mail = postoffice.getLastSentMail();
+        assertAll(
+                () -> assertEquals(expectedSubject, mail.getSubject()),
+                () -> assertThat(mail.getTos(), hasItem("to@localhost")),
+                () -> assertEquals("from@localhost", mail.getFrom()),
+                () -> assertEquals("simple body text", mail.getBodyText()));
+    }
 }

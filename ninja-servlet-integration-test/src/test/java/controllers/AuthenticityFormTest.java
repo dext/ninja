@@ -16,31 +16,31 @@
 
 package controllers;
 
-import static org.junit.Assert.assertTrue;
-
-import org.junit.Test;
-
 import ninja.NinjaFluentLeniumTest;
+import org.junit.jupiter.api.Test;
 
-public class AuthenticityFormTest extends NinjaFluentLeniumTest {
-    
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+
+class AuthenticityFormTest extends NinjaFluentLeniumTest {
     @Test
-    public void testAuthenticitySuccess() {
+    void authenticitySuccess() {
         goTo("/authenticate");
-        assertTrue(pageSource().contains("Login"));
-        
+        assertThat(pageSource(), containsString("Login"));
+
         $("#login").click();
-        
-        assertTrue(pageSource().contains("only visible with valid authenticationToken"));
+
+        assertThat(pageSource(), containsString("only visible with valid authenticationToken"));
     }
-    
+
     @Test
-    public void testAuthenticityFails() {
+    void authenticityFails() {
         goTo("/notauthenticate");
-        assertTrue(pageSource().contains("Login"));
-        
+        assertThat(pageSource(), containsString("Login"));
+
         $("#login").click();
-        
-        assertTrue(!pageSource().contains("only visible with valid authenticationToken"));
+
+        assertThat(pageSource(), not(containsString("only visible with valid authenticationToken")));
     }
 }

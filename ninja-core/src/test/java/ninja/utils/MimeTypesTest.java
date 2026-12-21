@@ -16,56 +16,37 @@
 
 package ninja.utils;
 
-import static org.junit.Assert.assertEquals;
+import java.util.Properties;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 
-import java.util.Properties;
+@ExtendWith(MockitoExtension.class)
+class MimeTypesTest {
+    @Mock
+    private NinjaProperties ninjaProperties;
 
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            # built in
+            superfilename.cab,    application/vnd.ms-cab-compressed
+            superfilename.cat,    application/vndms-pkiseccat
+            superfilename.cc,     text/x-c
+            superfilename.ccad,   application/clariscad
+            # from the properties
+            superfilename.custom, application/custom
+            """)
+    void findsTheMimeTypeOfAFile(String fileName, String expectedMimeType) {
+        Properties properties = new Properties();
+        properties.put("mimetype.custom", "application/custom");
+        when(ninjaProperties.getAllCurrentNinjaProperties()).thenReturn(properties);
+        when(ninjaProperties.get("mimetype.custom")).thenReturn("application/custom");
 
-@RunWith(MockitoJUnitRunner.class)
-public class MimeTypesTest {
-
-	@Mock
-	private NinjaProperties ninjaProperties;
-
-	@Before
-	public final void setup() {
-
-		// mock some mime types
-		Properties properties = new Properties();
-		properties.put("mimetype.custom", "application/custom");
-
-		when(ninjaProperties.getAllCurrentNinjaProperties()).thenReturn(
-				properties);
-		when(ninjaProperties.get("mimetype.custom")).thenReturn(
-				"application/custom");
-	}
-
-	@Test
-	public void testLoadingWorks() {
-
-		MimeTypes mimeTypes = new MimeTypes(ninjaProperties);
-
-		// some random tests that come from the built in mime types:
-		assertEquals("application/vnd.ms-cab-compressed",
-				mimeTypes.getMimeType("superfilename.cab"));
-
-		assertEquals("application/vndms-pkiseccat",
-				mimeTypes.getMimeType("superfilename.cat"));
-
-		assertEquals("text/x-c", mimeTypes.getMimeType("superfilename.cc"));
-
-		assertEquals("application/clariscad",
-				mimeTypes.getMimeType("superfilename.ccad"));
-
-		assertEquals("application/custom",
-				mimeTypes.getMimeType("superfilename.custom"));
-
-	}
-
+        assertEquals(expectedMimeType, new MimeTypes(ninjaProperties).getMimeType(fileName));
+    }
 }

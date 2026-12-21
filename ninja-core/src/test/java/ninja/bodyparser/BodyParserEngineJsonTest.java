@@ -18,230 +18,79 @@ package ninja.bodyparser;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import ninja.Context;
-import ninja.exceptions.BadRequestException;
-import org.hamcrest.CoreMatchers;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
-
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Calendar;
-import java.util.TimeZone;
+import ninja.Context;
+import ninja.exceptions.BadRequestException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for the Json body parser.
  *
  * @author Thibault Meyer
  */
-@RunWith(MockitoJUnitRunner.class)
-public class BodyParserEngineJsonTest {
-
-    private static final String DATA_FIRSTNAME = "John";
-    private static final String DATA_LASTNAME = "Do";
-    private static final Integer DATA_BIRTHYEAR = 1664;
-    private static final String DATA_LASTSEEN = "2015-03-15 15:45:00";
-    private static final String PARSER_DATEFORMAT = "yyyy-MM-dd hh:mm:ss";
-    private static final String PARSER_DATETZ = "GMT";
+@ExtendWith(MockitoExtension.class)
+class BodyParserEngineJsonTest {
+    private final BodyParserEngineJson engine = new BodyParserEngineJson(new ObjectMapper());
 
     @Mock
     private Context context;
 
-    @Test
-    public void testValidJsonBody() {
-        final String jsonDocument = String.format("{\"firstName\":\"%s\", \"lastName\":\"%s\", \"birthYear\":%d, \"lastSeen\":\"%s\"}",
-                BodyParserEngineJsonTest.DATA_FIRSTNAME,
-                BodyParserEngineJsonTest.DATA_LASTNAME,
-                BodyParserEngineJsonTest.DATA_BIRTHYEAR,
-                BodyParserEngineJsonTest.DATA_LASTSEEN);
-        final InputStream is = new ByteArrayInputStream(jsonDocument.getBytes());
-        final ObjectMapper jsonObjMapper = new ObjectMapper();
-        final BodyParserEngineJson bodyParserEngineJson = new BodyParserEngineJson(jsonObjMapper);
-        SimpleTestForm testForm = null;
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"firstName\":\"John\", \"lastName\":\"Do\", \"birthYear\":1664, \"lastSeen\":\"2015-03-15 15:45:00\"}",
+            "  \n\n\n    {  \n    \"firstName\"  \n  :   \"John\", \"lastName\"\n : \"Do\", \"birthYear\":1664,\n \"lastSeen\":\"2015-03-15 15:45:00\"}   "})
+    void readsAValidBody(String json) throws IOException {
+        SimpleTestForm form = parse(json);
 
-        try {
-            Mockito.when(context.getInputStream()).thenReturn(is);
-        } catch (IOException ignore) {
-        }
-        try {
-            testForm = bodyParserEngineJson.invoke(context, SimpleTestForm.class);
-        } catch (BadRequestException ignore) {
-        } finally {
-            try {
-                is.close();
-            } catch (IOException ignore) {
-            }
-        }
-
-        final Calendar cal = Calendar.getInstance();
-        final SimpleDateFormat dateFormat = new SimpleDateFormat(BodyParserEngineJsonTest.PARSER_DATEFORMAT);
-        dateFormat.setTimeZone(TimeZone.getTimeZone(BodyParserEngineJsonTest.PARSER_DATETZ));
-        try {
-            cal.setTime(dateFormat.parse(BodyParserEngineJsonTest.DATA_LASTSEEN));
-        } catch (ParseException ignore) {
-        }
-        cal.setTimeZone(TimeZone.getTimeZone(BodyParserEngineJsonTest.PARSER_DATETZ));
-
-        assertTrue(testForm != null);
-        assertThat(testForm.firstName, equalTo(BodyParserEngineJsonTest.DATA_FIRSTNAME));
-        assertThat(testForm.lastName, equalTo(BodyParserEngineJsonTest.DATA_LASTNAME));
-        assertThat(testForm.birthYear, CoreMatchers.equalTo(BodyParserEngineJsonTest.DATA_BIRTHYEAR));
-        assertTrue(testForm.lastSeen != null);
-        assertTrue(testForm.lastSeen.compareTo(cal) == 0);
+        assertEquals("John", form.firstName);
+        assertEquals("Do", form.lastName);
+        assertEquals(1664, form.birthYear);
+        assertEquals(Instant.parse("2015-03-15T15:45:00Z"), form.lastSeen.toInstant());
     }
 
     @Test
-    public void testEmptyJsonBody() {
-        final String jsonDocument = "";
-        final InputStream is = new ByteArrayInputStream(jsonDocument.getBytes());
-        final ObjectMapper jsonObjMapper = new ObjectMapper();
-        final BodyParserEngineJson bodyParserEngineJson = new BodyParserEngineJson(jsonObjMapper);
-        boolean badRequestThrown = false;
+    void missingVariablesStayNull() throws IOException {
+        SimpleTestForm form = parse("{\"firstName\":\"John\", \"lastName\":\"Do\"}");
 
-        try {
-            Mockito.when(context.getInputStream()).thenReturn(is);
-        } catch (IOException ignore) {
-        }
-        try {
-            bodyParserEngineJson.invoke(context, SimpleTestForm.class);
-        } catch (BadRequestException ignore) {
-            badRequestThrown = true;
-        } finally {
-            try {
-                is.close();
-            } catch (IOException ignore) {
-            }
-        }
-
-        assertTrue(badRequestThrown);
+        assertEquals("John", form.firstName);
+        assertEquals("Do", form.lastName);
+        assertNull(form.birthYear);
+        assertNull(form.lastSeen);
     }
 
-    @Test
-    public void testInvalidJsonBody() {
-        final String jsonDocument = String.format("{\"firstName\":\"%s\", \"lastName\":\"%s\", \"birthYear\":%d, \"lastSeen\":\"%s\"",
-                BodyParserEngineJsonTest.DATA_FIRSTNAME,
-                BodyParserEngineJsonTest.DATA_LASTNAME,
-                BodyParserEngineJsonTest.DATA_BIRTHYEAR,
-                BodyParserEngineJsonTest.DATA_LASTSEEN);
-        final InputStream is = new ByteArrayInputStream(jsonDocument.getBytes());
-        final ObjectMapper jsonObjMapper = new ObjectMapper();
-        final BodyParserEngineJson bodyParserEngineJson = new BodyParserEngineJson(jsonObjMapper);
-        boolean badRequestThrown = false;
-
-        try {
-            Mockito.when(context.getInputStream()).thenReturn(is);
-        } catch (IOException ignore) {
-        }
-        try {
-            bodyParserEngineJson.invoke(context, SimpleTestForm.class);
-        } catch (BadRequestException ignore) {
-            badRequestThrown = true;
-        } finally {
-            try {
-                is.close();
-            } catch (IOException ignore) {
-            }
-        }
-
-        assertTrue(badRequestThrown);
+    @ParameterizedTest
+    @EmptySource
+    @ValueSource(strings = "{\"firstName\":\"John\", \"lastName\":\"Do\", \"birthYear\":1664, \"lastSeen\":\"2015-03-15 15:45:00\"")
+    void invalidBodyIsABadRequest(String json) {
+        assertThrows(BadRequestException.class, () -> parse(json));
     }
 
-    @Test
-    public void testJsonBodyWithFullSpacesAndEndOfLines() {
-        final String jsonDocument = String.format("  \n\n\n    {  \n    \"firstName\"  \n  :   \"%s\", \"lastName\"\n : \"%s\", \"birthYear\":%d,\n \"lastSeen\":\"%s\"}   ",
-                BodyParserEngineJsonTest.DATA_FIRSTNAME,
-                BodyParserEngineJsonTest.DATA_LASTNAME,
-                BodyParserEngineJsonTest.DATA_BIRTHYEAR,
-                BodyParserEngineJsonTest.DATA_LASTSEEN);
-        final InputStream is = new ByteArrayInputStream(jsonDocument.getBytes());
-        final ObjectMapper jsonObjMapper = new ObjectMapper();
-        final BodyParserEngineJson bodyParserEngineJson = new BodyParserEngineJson(jsonObjMapper);
-        SimpleTestForm testForm = null;
-
-        try {
-            Mockito.when(context.getInputStream()).thenReturn(is);
-        } catch (IOException ignore) {
-        }
-        try {
-            testForm = bodyParserEngineJson.invoke(context, SimpleTestForm.class);
-        } catch (BadRequestException ignore) {
-        } finally {
-            try {
-                is.close();
-            } catch (IOException ignore) {
-            }
-        }
-
-        final Calendar cal = Calendar.getInstance();
-        final SimpleDateFormat dateFormat = new SimpleDateFormat(BodyParserEngineJsonTest.PARSER_DATEFORMAT);
-        dateFormat.setTimeZone(TimeZone.getTimeZone(BodyParserEngineJsonTest.PARSER_DATETZ));
-        try {
-            cal.setTime(dateFormat.parse(BodyParserEngineJsonTest.DATA_LASTSEEN));
-        } catch (ParseException ignore) {
-        }
-        cal.setTimeZone(TimeZone.getTimeZone(BodyParserEngineJsonTest.PARSER_DATETZ));
-
-        assertTrue(testForm != null);
-        assertThat(testForm.firstName, equalTo(BodyParserEngineJsonTest.DATA_FIRSTNAME));
-        assertThat(testForm.lastName, equalTo(BodyParserEngineJsonTest.DATA_LASTNAME));
-        assertThat(testForm.birthYear, CoreMatchers.equalTo(BodyParserEngineJsonTest.DATA_BIRTHYEAR));
-        assertTrue(testForm.lastSeen != null);
-        assertTrue(testForm.lastSeen.compareTo(cal) == 0);
+    private SimpleTestForm parse(String body) throws IOException {
+        when(context.getInputStream()).thenReturn(new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
+        return engine.invoke(context, SimpleTestForm.class);
     }
 
-    @Test
-    public void testJsonBodyWithMissingVariables() {
-        final String jsonDocument = String.format("{\"firstName\":\"%s\", \"lastName\":\"%s\"}",
-                BodyParserEngineJsonTest.DATA_FIRSTNAME,
-                BodyParserEngineJsonTest.DATA_LASTNAME);
-        final InputStream is = new ByteArrayInputStream(jsonDocument.getBytes());
-        final ObjectMapper jsonObjMapper = new ObjectMapper();
-        final BodyParserEngineJson bodyParserEngineJson = new BodyParserEngineJson(jsonObjMapper);
-        SimpleTestForm testForm = null;
-
-        try {
-            Mockito.when(context.getInputStream()).thenReturn(is);
-        } catch (IOException ignore) {
-        }
-        try {
-            testForm = bodyParserEngineJson.invoke(context, SimpleTestForm.class);
-        } catch (BadRequestException ignore) {
-        } finally {
-            try {
-                is.close();
-            } catch (IOException ignore) {
-            }
-        }
-
-        assertTrue(testForm != null);
-        assertThat(testForm.firstName, equalTo(BodyParserEngineJsonTest.DATA_FIRSTNAME));
-        assertThat(testForm.lastName, equalTo(BodyParserEngineJsonTest.DATA_LASTNAME));
-        assertTrue(testForm.birthYear == null);
-        assertTrue(testForm.lastSeen == null);
-    }
-
-    /**
-     * Simple form used during unit tests.
-     *
-     * @author Thibault Meyer
-     */
     private static final class SimpleTestForm {
-
         public String firstName;
         public String lastName;
         public Integer birthYear;
 
-        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = BodyParserEngineJsonTest.PARSER_DATEFORMAT, timezone = BodyParserEngineJsonTest.PARSER_DATETZ)
-        public java.util.Calendar lastSeen;
+        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd hh:mm:ss", timezone = "GMT")
+        public Calendar lastSeen;
     }
 }

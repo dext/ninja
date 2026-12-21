@@ -16,96 +16,106 @@
 
 package ninja.utils;
 
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Named;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.nullValue;
-import org.junit.Test;
-import static org.junit.Assert.*;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Named.named;
 
-public class OverlayedNinjaPropertiesTest {
+class OverlayedNinjaPropertiesTest {
+    @AfterEach
+    void clearSystemProperties() {
+        System.clearProperty("key1");
+        System.clearProperty("key2");
+        System.clearProperty("key3");
+    }
 
     @Test
-    public void precedence() {
-        NinjaProperties ninjaPropertiesForOverlay = NinjaPropertiesImpl.builder()
-                .withMode(NinjaMode.prod)
-                .externalConfiguration("conf/overlayed.empty.conf")
-                .build();
-        OverlayedNinjaProperties ninjaProperties 
-                = new OverlayedNinjaProperties(ninjaPropertiesForOverlay);
-        // no value anywhere
+    void returnsNullWhenThereIsNoValueAnywhere() {
+        OverlayedNinjaProperties ninjaProperties = overlayed("conf/overlayed.empty.conf");
+
         assertThat(ninjaProperties.get("key1", null, null), is(nullValue()));
         assertThat(ninjaProperties.getInteger("key2", null, null), is(nullValue()));
         assertThat(ninjaProperties.getBoolean("key3", null, null), is(nullValue()));
-        
-        
-        // defaultValue > nothing
+    }
+
+    @Test
+    void defaultValueIsUsedWhenNothingElseIsSet() {
+        OverlayedNinjaProperties ninjaProperties = overlayed("conf/overlayed.empty.conf");
+
         assertThat(ninjaProperties.get("key1", null, "default"), is("default"));
         assertThat(ninjaProperties.getInteger("key2", null, 0), is(0));
-        assertThat(ninjaProperties.getBoolean("key3", null, true), is(Boolean.TRUE));
-        
-        
-        // configProperty > defaultValue
-        ninjaPropertiesForOverlay = NinjaPropertiesImpl.builder()
-                .withMode(NinjaMode.prod)
-                .externalConfiguration("conf/overlayed.conf")
-                .build();
-        ninjaProperties 
-                = new OverlayedNinjaProperties(ninjaPropertiesForOverlay);
-        
+        assertThat(ninjaProperties.getBoolean("key3", null, true), is(true));
+    }
+
+    @Test
+    void configurationWinsOverTheDefaultValue() {
+        OverlayedNinjaProperties ninjaProperties = overlayed("conf/overlayed.conf");
+
         assertThat(ninjaProperties.get("key1", null, "default"), is("test1"));
         assertThat(ninjaProperties.getInteger("key2", null, 0), is(1));
-        assertThat(ninjaProperties.getBoolean("key3", null, true), is(Boolean.FALSE));
-        
-        try {
-            // systemProperty > configProperty
-            System.setProperty("key1", "system");
-            System.setProperty("key2", "2");
-            System.setProperty("key3", "true");
-
-            assertThat(ninjaProperties.get("key1", null, "default"), is("system"));
-            assertThat(ninjaProperties.getInteger("key2", null, 0), is(2));
-            assertThat(ninjaProperties.getBoolean("key3", null, true), is(Boolean.TRUE));
-
-
-            // currentValue > systemProperty
-            assertThat(ninjaProperties.get("key1", "current", "default"), is("current"));
-            assertThat(ninjaProperties.getInteger("key2", 3, 0), is(3));
-            assertThat(ninjaProperties.getBoolean("key3", false, true), is(Boolean.FALSE));
-        } finally {
-            System.clearProperty("key1");
-            System.clearProperty("key2");
-            System.clearProperty("key3");
-        }
+        assertThat(ninjaProperties.getBoolean("key3", null, true), is(false));
     }
-    
+
     @Test
-    public void badValues() {
-        NinjaProperties ninjaPropertiesForOverlay = NinjaPropertiesImpl.builder()
+    void systemPropertyWinsOverTheConfiguration() {
+        OverlayedNinjaProperties ninjaProperties = overlayed("conf/overlayed.conf");
+        setSystemProperties();
+
+        assertThat(ninjaProperties.get("key1", null, "default"), is("system"));
+        assertThat(ninjaProperties.getInteger("key2", null, 0), is(2));
+        assertThat(ninjaProperties.getBoolean("key3", null, true), is(true));
+    }
+
+    @Test
+    void currentValueWinsOverTheSystemProperty() {
+        OverlayedNinjaProperties ninjaProperties = overlayed("conf/overlayed.conf");
+        setSystemProperties();
+
+        assertThat(ninjaProperties.get("key1", "current", "default"), is("current"));
+        assertThat(ninjaProperties.getInteger("key2", 3, 0), is(3));
+        assertThat(ninjaProperties.getBoolean("key3", false, true), is(false));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void valueOfTheWrongTypeIsRejected(Consumer<OverlayedNinjaProperties> read) {
+        OverlayedNinjaProperties ninjaProperties = new OverlayedNinjaProperties(NinjaPropertiesImpl.builder()
                 .withMode(NinjaMode.dev)
                 .externalConfiguration("conf/overlayed.bad.conf")
-                .build();
-        OverlayedNinjaProperties ninjaProperties 
-                = new OverlayedNinjaProperties(ninjaPropertiesForOverlay);
-        
-        try {
-            Integer i = ninjaProperties.getInteger("key2", null, null);
-            fail("exception expected");
-        } catch (IllegalArgumentException e) {
-            assertThat(e.getMessage(), containsString("Unable to convert property"));
-        }
-        
-        try {
-            Long l = ninjaProperties.getLong("key2", null, null);
-            fail("exception expected");
-        } catch (IllegalArgumentException e) {
-            assertThat(e.getMessage(), containsString("Unable to convert property"));
-        }
-        
-        try {
-            Boolean b = ninjaProperties.getBoolean("key3", null, null);
-            fail("exception expected");
-        } catch (IllegalArgumentException e) {
-            assertThat(e.getMessage(), containsString("Unable to convert property"));
-        }
+                .build());
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> read.accept(ninjaProperties));
+
+        assertThat(e.getMessage(), containsString("Unable to convert property"));
+    }
+
+    static Stream<Named<Consumer<OverlayedNinjaProperties>>> valueOfTheWrongTypeIsRejected() {
+        return Stream.of(
+                named("Integer", properties -> properties.getInteger("key2", null, null)),
+                named("Long", properties -> properties.getLong("key2", null, null)),
+                named("Boolean", properties -> properties.getBoolean("key3", null, null)));
+    }
+
+    private static OverlayedNinjaProperties overlayed(String externalConfiguration) {
+        return new OverlayedNinjaProperties(NinjaPropertiesImpl.builder()
+                .withMode(NinjaMode.prod)
+                .externalConfiguration(externalConfiguration)
+                .build());
+    }
+
+    private static void setSystemProperties() {
+        System.setProperty("key1", "system");
+        System.setProperty("key2", "2");
+        System.setProperty("key3", "true");
     }
 }

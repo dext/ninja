@@ -16,66 +16,46 @@
 
 package controllers;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 import ninja.NinjaDocTester;
 import ninja.utils.Message;
 import ninja.utils.NinjaConstant;
-
 import org.doctester.testbrowser.HttpConstants;
 import org.doctester.testbrowser.Request;
 import org.doctester.testbrowser.Response;
-import org.hamcrest.CoreMatchers;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-public class NotFoundTest extends NinjaDocTester {
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-	@Test
-	public void testThatNotFoundWorksHtml() {
-        
-        Response response 
-                = makeRequest(Request.GET().url(testServerUrl().path("/_non_existing_url")));
-
-		assertEquals(404, response.httpStatus);
-		
-		assertTrue(response.payload
-				.contains("The requested route cannot be found."));
-
-	}
-    
+class NotFoundTest extends NinjaDocTester {
     @Test
-	public void testThatNotFoundWorksJson() {
-        
-        Response response 
-                = makeRequest(
-                        Request
-                                .GET()
-                                .url(testServerUrl().path("/_non_existing_url"))
-                                .addHeader(HttpConstants.HEADER_ACCEPT, HttpConstants.APPLICATION_JSON));
+    void notFoundWorksHtml() {
+        Response response = makeRequest(notFoundRequest());
 
-		assertEquals(404, response.httpStatus);
-        
-		Message message = response.payloadJsonAs(Message.class);
-        Assert.assertThat(message.text, CoreMatchers.equalTo(NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_DEFAULT));
+        assertEquals(404, response.httpStatus);
+        assertThat(response.payload, containsString("The requested route cannot be found."));
+    }
 
-	}
-    
     @Test
-	public void testThatNotFoundWorksXml() {
-        
-        Response response 
-                = makeRequest(
-                        Request
-                                .GET()
-                                .url(testServerUrl().path("/_non_existing_url"))
-                                .addHeader(HttpConstants.HEADER_ACCEPT, HttpConstants.APPLICATION_XML));
+    void notFoundWorksJson() {
+        Response response = makeRequest(
+                notFoundRequest().addHeader(HttpConstants.HEADER_ACCEPT, HttpConstants.APPLICATION_JSON));
 
-		assertEquals(404, response.httpStatus);
+        assertEquals(404, response.httpStatus);
+        assertEquals(NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_DEFAULT, response.payloadJsonAs(Message.class).text);
+    }
 
-		Message message = response.payloadXmlAs(Message.class);
-        Assert.assertThat(message.text, CoreMatchers.equalTo(NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_DEFAULT));
+    @Test
+    void notFoundWorksXml() {
+        Response response = makeRequest(
+                notFoundRequest().addHeader(HttpConstants.HEADER_ACCEPT, HttpConstants.APPLICATION_XML));
 
-	}
+        assertEquals(404, response.httpStatus);
+        assertEquals(NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_DEFAULT, response.payloadXmlAs(Message.class).text);
+    }
 
+    private Request notFoundRequest() {
+        return Request.GET().url(testServerUrl().path("/_non_existing_url"));
+    }
 }

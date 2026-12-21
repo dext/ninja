@@ -35,21 +35,6 @@
 
 package controllers;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-
-import java.lang.reflect.Type;
-import java.util.Date;
-import java.util.Map;
-
-import models.ArticleDto;
-import models.ArticlesDto;
-import ninja.NinjaTest;
-
-import org.junit.Before;
-import org.junit.Test;
-
 import com.fasterxml.jackson.dataformat.xml.JacksonXmlModule;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import com.google.common.collect.Maps;
@@ -59,12 +44,22 @@ import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
+import java.lang.reflect.Type;
+import java.util.Date;
+import java.util.Map;
+import models.ArticleDto;
+import models.ArticlesDto;
+import ninja.NinjaTest;
+import org.junit.jupiter.api.Test;
 
-public class ApiControllerTest extends NinjaTest {
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+class ApiControllerTest extends NinjaTest {
     @Test
-    public void testGetAndPostArticleViaJson() throws Exception {
-
+    void getAndPostArticleViaJson() throws Exception {
         // /////////////////////////////////////////////////////////////////////
         // Test initial data:
         // /////////////////////////////////////////////////////////////////////
@@ -87,14 +82,14 @@ public class ApiControllerTest extends NinjaTest {
         response = ninjaTestBrowser.postJson(getServerAddress()
                 + "api/bob@gmail.com/article.json", articleDto);
 
-        assertTrue(response.contains("Error. Forbidden."));
+        assertThat(response, containsString("Error. Forbidden."));
 
         doLogin();
 
         response = ninjaTestBrowser.postJson(getServerAddress()
                 + "api/bob@gmail.com/article.json", articleDto);
 
-        assertFalse(response.contains("Error. Forbidden."));
+        assertThat(response, not(containsString("Error. Forbidden.")));
 
         // /////////////////////////////////////////////////////////////////////
         // Fetch articles again => assert we got a new one ...
@@ -105,24 +100,21 @@ public class ApiControllerTest extends NinjaTest {
         articlesDto = getGsonWithLongToDateParsing().fromJson(response, ArticlesDto.class);
         // one new result:
         assertEquals(4, articlesDto.articles.size());
-
     }
 
     @Test
-    public void testGetAndPostArticleViaXml() throws Exception {
-
+    void getAndPostArticleViaXml() throws Exception {
         // /////////////////////////////////////////////////////////////////////
         // Test initial data:
         // /////////////////////////////////////////////////////////////////////
         String response = ninjaTestBrowser.makeXmlRequest(getServerAddress()
                 + "api/bob@gmail.com/articles.xml");
         System.out.println("response xml: " + response);
-        
+
         JacksonXmlModule module = new JacksonXmlModule();
         // and then configure, for example:
         module.setDefaultUseWrapper(false);
         XmlMapper xmlMapper = new XmlMapper(module);
-        
 
         ArticlesDto articlesDto = xmlMapper.readValue(response, ArticlesDto.class);
 
@@ -138,14 +130,14 @@ public class ApiControllerTest extends NinjaTest {
         response = ninjaTestBrowser.postXml(getServerAddress()
                 + "api/bob@gmail.com/article.xml", articleDto);
 
-        assertTrue(response.contains("Error. Forbidden."));
+        assertThat(response, containsString("Error. Forbidden."));
 
         doLogin();
 
         response = ninjaTestBrowser.postXml(getServerAddress()
                 + "api/bob@gmail.com/article.xml", articleDto);
 
-        assertFalse(response.contains("Error. Forbidden."));
+        assertThat(response, not(containsString("Error. Forbidden.")));
 
         // /////////////////////////////////////////////////////////////////////
         // Fetch articles again => assert we got a new one ...
@@ -156,7 +148,6 @@ public class ApiControllerTest extends NinjaTest {
         articlesDto = xmlMapper.readValue(response, ArticlesDto.class);
         // one new result:
         assertEquals(4, articlesDto.articles.size());
-
     }
 
     private Gson getGsonWithLongToDateParsing() {
@@ -171,22 +162,15 @@ public class ApiControllerTest extends NinjaTest {
                 return new Date(json.getAsJsonPrimitive().getAsLong());
             }
         });
-        Gson gson = builder.create();
-
-        return gson;
+        return builder.create();
     }
 
     private void doLogin() {
-
-        Map<String, String> headers = Maps.newHashMap();
-
         Map<String, String> formParameters = Maps.newHashMap();
         formParameters.put("username", "bob@gmail.com");
         formParameters.put("password", "secret");
 
         ninjaTestBrowser.makePostRequestWithFormParameters(getServerAddress()
-                + "login", headers, formParameters);
-
+                + "login", Map.of(), formParameters);
     }
-
 }

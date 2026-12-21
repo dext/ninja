@@ -16,14 +16,13 @@
 
 package ninja.template;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.hamcrest.CoreMatchers.instanceOf;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThat;
-
+import com.google.common.collect.Lists;
+import com.google.inject.AbstractModule;
+import com.google.inject.Guice;
+import com.google.inject.Injector;
 import java.util.Collections;
 import java.util.List;
-
+import java.util.stream.Stream;
 import ninja.ContentTypes;
 import ninja.Context;
 import ninja.Result;
@@ -35,89 +34,76 @@ import ninja.utils.LoggerProvider;
 import ninja.utils.NinjaMode;
 import ninja.utils.NinjaProperties;
 import ninja.utils.NinjaPropertiesImpl;
-
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.Logger;
 
-import com.google.common.collect.Lists;
-import com.google.inject.AbstractModule;
-import com.google.inject.Guice;
-import com.google.inject.Injector;
+import static org.hamcrest.CoreMatchers.equalTo;
+import static org.hamcrest.CoreMatchers.instanceOf;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-public class TemplateEngineManagerImplTest {
+class TemplateEngineManagerImplTest {
+    @ParameterizedTest
+    @CsvSource({
+            ContentTypes.APPLICATION_JSON + ", ninja.template.TemplateEngineJson",
+            ContentTypes.APPLICATION_JSONP + ", ninja.template.TemplateEngineJsonP",
+            ContentTypes.TEXT_HTML + ", ninja.template.TemplateEngineFreemarker"})
+    void findsTheBuiltInEngine(String contentType, Class<? extends TemplateEngine> expectedEngine) {
+        assertThat(createTemplateEngineManager().getTemplateEngineForContentType(contentType), instanceOf(expectedEngine));
+    }
 
-    @Test
-    public void testGetJson() {
-        assertThat(createTemplateEngineManager().getTemplateEngineForContentType(
-                ContentTypes.APPLICATION_JSON), instanceOf(TemplateEngineJson.class));
+    @ParameterizedTest
+    @MethodSource
+    void anEngineOfTheApplicationWins(String contentType, Class<? extends TemplateEngine> engine) {
+        assertThat(createTemplateEngineManager(engine).getTemplateEngineForContentType(contentType), instanceOf(engine));
+    }
+
+    static Stream<Arguments> anEngineOfTheApplicationWins() {
+        return Stream.of(
+                arguments("custom", CustomTemplateEngine.class),
+                arguments(ContentTypes.APPLICATION_JSON, OverrideJsonTemplateEngine.class),
+                arguments(ContentTypes.TEXT_HTML, OverrideHtmlTemplateEngine.class));
     }
 
     @Test
-    public void testGetJsonP() {
-        assertThat(createTemplateEngineManager().getTemplateEngineForContentType(
-                ContentTypes.APPLICATION_JSONP), instanceOf(TemplateEngineJsonP.class));
-    }
-
-    @Test
-    public void testGetFreemarker() {
-        assertThat(createTemplateEngineManager().getTemplateEngineForContentType(
-                ContentTypes.TEXT_HTML), instanceOf(TemplateEngineFreemarker.class));
-    }
-
-    @Test
-    public void testGetCustom() {
-        assertThat(createTemplateEngineManager(CustomTemplateEngine.class).getTemplateEngineForContentType(
-                "custom"), instanceOf(CustomTemplateEngine.class));
-    }
-
-    @Test
-    public void testOverrideJson() {
-        assertThat(createTemplateEngineManager(OverrideJsonTemplateEngine.class).getTemplateEngineForContentType(
-                ContentTypes.APPLICATION_JSON), instanceOf(OverrideJsonTemplateEngine.class));
-    }
-
-    @Test
-    public void testOverrideHtml() {
-        assertThat(createTemplateEngineManager(OverrideHtmlTemplateEngine.class).getTemplateEngineForContentType(
-                ContentTypes.TEXT_HTML), instanceOf(OverrideHtmlTemplateEngine.class));
-    }
-    
-    @Test
-    public void testOverrideHtmlOrderMatters() {
+    void overrideHtmlOrderMatters() {
         TemplateEngineManager templateEngineManager
             = createTemplateEngineManager(
                 OverrideHtmlTemplateEngine.class,
                 OverrideHtmlTemplateEngine3.class,
                 OverrideHtmlTemplateEngine2.class);
-        
+
         assertThat(templateEngineManager.getTemplateEngineForContentType(
                 ContentTypes.TEXT_HTML), instanceOf(OverrideHtmlTemplateEngine2.class));
     }
 
     @Test
-    public void testContentTypes() {
+    void contentTypes() {
         List<String> types = Lists.newArrayList(createTemplateEngineManager().getContentTypes());
         Collections.sort(types);
         assertThat(types.toString(),
                 equalTo("[application/javascript, application/json, application/xml, text/html, text/plain]"));
     }
 
-	@Test
-	public void testGetNonExistingProducesNoNPE() {
-		TemplateEngineManager manager = createTemplateEngineManager(OverrideJsonTemplateEngine.class);
-		assertNull(manager.getTemplateEngineForContentType("non/existing"));
-	}
+    @Test
+    void unknownContentTypeHasNoEngine() {
+        TemplateEngineManager manager = createTemplateEngineManager(OverrideJsonTemplateEngine.class);
+        assertNull(manager.getTemplateEngineForContentType("non/existing"));
+    }
 
-    public static abstract class MockTemplateEngine implements TemplateEngine {
+    public abstract static class MockTemplateEngine implements TemplateEngine {
         @Override
         public void invoke(Context context, Result result) {
-
         }
 
         @Override
         public String getSuffixOfTemplatingEngine() {
             return null;
-
         }
     }
 
@@ -141,14 +127,14 @@ public class TemplateEngineManagerImplTest {
             return ContentTypes.TEXT_HTML;
         }
     }
-    
+
     public static class OverrideHtmlTemplateEngine2 extends MockTemplateEngine {
         @Override
         public String getContentType() {
             return ContentTypes.TEXT_HTML;
         }
     }
-    
+
     public static class OverrideHtmlTemplateEngine3 extends MockTemplateEngine {
         @Override
         public String getContentType() {
@@ -164,11 +150,10 @@ public class TemplateEngineManagerImplTest {
         return Guice.createInjector(new AbstractModule() {
             @Override
             protected void configure() {
-
                 bind(Logger.class).toProvider(LoggerProvider.class);
                 bind(Lang.class).to(LangImpl.class);
                 bind(Router.class).to(RouterImpl.class);
-                
+
                 bind(TemplateEngineText.class);
                 bind(TemplateEngineFreemarker.class);
                 bind(TemplateEngineJson.class);
@@ -178,9 +163,7 @@ public class TemplateEngineManagerImplTest {
                 bind(NinjaProperties.class).toInstance(NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build());
 
                 for (Class<?> clazz : toBind) {
-
                     bind(clazz);
-
                 }
             }
         });

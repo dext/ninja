@@ -16,39 +16,30 @@
 
 package controllers;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.Maps;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Map;
-
-import ninja.NinjaTest;
-
-import org.apache.commons.io.IOUtils;
-import org.junit.Test;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.common.collect.Maps;
-
 import models.FormWithFile;
+import ninja.NinjaTest;
+import org.junit.jupiter.api.Test;
+
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasEntry;
-import static org.junit.Assert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class UploadControllerAutoTest extends NinjaTest {
-
+class UploadControllerAutoTest extends NinjaTest {
     @Test
-    public void testThatUploadWorks()
-            throws FileNotFoundException, IOException {
-
+    void uploadWorks() throws IOException {
         File file = new File("src/test/resources/test_for_upload.txt");
         File file2 = new File("src/test/resources/test_for_upload_2.txt");
 
@@ -61,8 +52,8 @@ public class UploadControllerAutoTest extends NinjaTest {
         // compute excepted result
         StringBuilder sb = new StringBuilder();
 
-        String strFile = IOUtils.toString(new FileInputStream(file));
-        String strFile2 = IOUtils.toString(new FileInputStream(file2));
+        String strFile = Files.readString(file.toPath());
+        String strFile2 = Files.readString(file2.toPath());
         // file
         sb.append("file\n").append(strFile).append("\n");
         // files
@@ -87,25 +78,22 @@ public class UploadControllerAutoTest extends NinjaTest {
         // Let's see if that has worked...
 
         assertEquals(sb.toString(), result);
-
     }
 
-
     @Test
-    public void testPostFormWithFile() throws IOException {
-
+    void postFormWithFile() throws IOException {
         File file = new File("src/test/resources/test_for_upload.txt");
 
         Map<String, String> formParameters = Maps.newHashMap();
 
         formParameters.put("name", "tester");
         formParameters.put("email", "test@email.com");
-        
+
         // Let's upload a simple txt file...
         String result = ninjaTestBrowser
-                .uploadFileWithForm(getServerAddress() + "uploadWithForm", 
+                .uploadFileWithForm(getServerAddress() + "uploadWithForm",
                         "file", file, formParameters);
-        
+
         ObjectMapper objectMapper = new ObjectMapper();
         FormWithFile returnedObject = objectMapper.readValue(result, FormWithFile.class);
 
@@ -113,24 +101,22 @@ public class UploadControllerAutoTest extends NinjaTest {
         assertEquals("tester", returnedObject.name);
         assertEquals("test@email.com", returnedObject.email);
         assertTrue(returnedObject.fileReceived);
-        
     }
 
     @Test
-    public void testPostFormWithFileAndQueryString() throws IOException {
-
+    void postFormWithFileAndQueryString() throws IOException {
         File file = new File("src/test/resources/test_for_upload.txt");
 
         Map<String, String> formParameters = Maps.newHashMap();
 
         formParameters.put("name", "tester");
         formParameters.put("email", "test@email.com");
-        
+
         // Let's upload a simple txt file...
         String result = ninjaTestBrowser
-                .uploadFileWithForm(getServerAddress() + "uploadWithForm?a=1&b=hello&c=%E2%82%AC", 
+                .uploadFileWithForm(getServerAddress() + "uploadWithForm?a=1&b=hello&c=%E2%82%AC",
                         "file", file, formParameters);
-        
+
         ObjectMapper objectMapper = new ObjectMapper();
         FormWithFile returnedObject = objectMapper.readValue(result, FormWithFile.class);
 
@@ -145,10 +131,8 @@ public class UploadControllerAutoTest extends NinjaTest {
         assertThat(returnedObject.b, is("hello"));
     }
 
-
     @Test
-    public void testPostFormWithFileWhenCharsetIsNotTheLastParameter() throws IOException {
-
+    void postFormWithFileWhenCharsetIsNotTheLastParameter() throws IOException {
         String boundary = "httpclient_boundary_312a6424-46f6-461e-9831-a92955b77417";
         String body = "--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"name\"\r\n\r\n"
@@ -184,7 +168,5 @@ public class UploadControllerAutoTest extends NinjaTest {
         } finally {
             connection.disconnect();
         }
-
     }
-
 }

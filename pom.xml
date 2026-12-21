@@ -82,6 +82,8 @@
         <guice.version>6.0.0</guice.version>
         <metrics.version>3.2.6</metrics.version>
         <slf4j.version>1.7.30</slf4j.version>
+        <junit.version>6.1.3</junit.version>
+        <hamcrest.version>3.0</hamcrest.version>
         <mockito.version>5.17.0</mockito.version>
         <byte-buddy.version>1.18.8</byte-buddy.version>
         <!--<powermock.version>2.0.9</powermock.version>-->
@@ -129,7 +131,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.1.2</version>
+                    <version>3.5.6</version>
                     <configuration>
                         <!-- Mockito's inline mock maker attaches itself at runtime unless it is loaded as an agent,
                              and JDK 21+ warns about that and will refuse it in a future release. -->
@@ -851,7 +853,7 @@
             <!-- A very nice abstraction for making selenum tests: -->
             <dependency>
                 <groupId>org.fluentlenium</groupId>
-                <artifactId>fluentlenium-junit</artifactId>
+                <artifactId>fluentlenium-junit-jupiter</artifactId>
                 <version>3.10.1</version>
                 <exclusions>
                     <exclusion>
@@ -875,9 +877,17 @@
             <!-- deprecated. Please use assertj instead. It's better. -->
             <dependency>
                 <groupId>org.hamcrest</groupId>
-                <artifactId>java-hamcrest</artifactId>
-                <version>2.0.0.0</version>
+                <artifactId>hamcrest</artifactId>
+                <version>${hamcrest.version}</version>
                 <scope>test</scope>
+            </dependency>
+
+            <!-- An empty jar that points to hamcrest. Older libraries still ask for hamcrest-core 1.3, which
+                 holds the same classes as hamcrest. -->
+            <dependency>
+                <groupId>org.hamcrest</groupId>
+                <artifactId>hamcrest-core</artifactId>
+                <version>${hamcrest.version}</version>
             </dependency>
             
             <dependency>
@@ -893,10 +903,32 @@
                 <version>4.13.2</version>
                 <scope>test</scope>
             </dependency>
+
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>${junit.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>${junit.version}</version>
+                <scope>test</scope>
+            </dependency>
                      
             <dependency>
                 <groupId>org.mockito</groupId>
                 <artifactId>mockito-core</artifactId>
+                <version>${mockito.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>org.mockito</groupId>
+                <artifactId>mockito-junit-jupiter</artifactId>
                 <version>${mockito.version}</version>
                 <scope>test</scope>
             </dependency>

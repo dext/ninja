@@ -18,31 +18,26 @@ package controllers;
 
 import ninja.NinjaRouterTest;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Remove me once NinjaRouterTest has been put to rest.
- * 
+ *
  * @author ra
  * @deprecated
  */
 @Deprecated
-public class RoutesTest extends NinjaRouterTest {
-
+class RoutesTest extends NinjaRouterTest {
     @Test
-    public void testRouting() {
-        
+    void routing() {
         startServerInProdMode();
         aRequestLike("GET", "/").isHandledBy(ApplicationController.class, "index");
         aRequestLike("GET", "/index").isHandledBy(ApplicationController.class, "index");
     }
-    
+
     @Test
-    public void testThatSetupIsNotAccessibleInProd() {
-        
+    void setupIsNotAccessibleInProd() {
         startServerInProdMode();
         aRequestLike("GET", "/setup").isNotHandledBy(ApplicationController.class, "setup");
-        
     }
-
 }

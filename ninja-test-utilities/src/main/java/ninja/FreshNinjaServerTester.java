@@ -17,8 +17,8 @@
 package ninja;
 
 import ninja.utils.NinjaTestServer;
-import org.junit.After;
-import org.junit.Before;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 
 /**
  * Creates a fresh <code>NinjaTestServer</code> for each unit test in your
@@ -27,10 +27,10 @@ import org.junit.Before;
  * for each unit test.
  * 
  * <code>
- * public class MyControllerTest extends FreshNinjaServerTester {
+ * class MyControllerTest extends FreshNinjaServerTester {
  * 
  *     @Test
- *     public void usersIndex() {
+ *     void usersIndex() {
  *         String url = withBaseUrl("/users");
  *         // do rest of test...
  *     }
@@ -44,12 +44,12 @@ public class FreshNinjaServerTester extends BaseNinjaServerTester {
     
     private NinjaTestServer ninjaTestServer;
     
-    @Before
+    @BeforeEach
     public final void startNinjaServer() {
         ninjaTestServer = NinjaTestServer.builder().build();
     }
 
-    @After
+    @AfterEach
     public final void shutdownNinjaServer() {
         if (ninjaTestServer != null) {
             ninjaTestServer.shutdown();

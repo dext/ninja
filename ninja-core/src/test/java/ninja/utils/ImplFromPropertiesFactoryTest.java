@@ -16,115 +16,73 @@
 
 package ninja.utils;
 
-
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
-
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import ninja.BaseAndClassicModules;
-import static org.hamcrest.CoreMatchers.instanceOf;
-import static org.junit.Assert.assertThat;
-import org.junit.Rule;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class ImplFromPropertiesFactoryTest {
+import static org.hamcrest.CoreMatchers.instanceOf;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class ImplFromPropertiesFactoryTest {
     private static final Logger logger = LoggerFactory.getLogger(ImplFromPropertiesFactoryTest.class);
-    
-    @Rule
-    public ExpectedException thrown = ExpectedException.none();
-    
-    static public interface MockInterface {
-        
-    }
-    
-    static public class MockInterfaceImpl implements MockInterface {
-        
-    }
-    
-    @Test
-    public void defaultImplementation() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();  
-        
-        //ninjaProperties.setProperty("i.am.a.test.implementation", null);
-        
-        Injector injector = Guice.createInjector(new BaseAndClassicModules(ninjaProperties));
-        
-        // inner class requires $ symbol
-        ImplFromPropertiesFactory<MockInterface> factory = new ImplFromPropertiesFactory<>(
-            injector, ninjaProperties, "i.am.a.test.implementation", MockInterface.class,
-            "ninja.utils.ImplFromPropertiesFactoryTest$MockInterfaceImpl", false, logger);
-        
-        MockInterface mockObject = factory.create();
-        
-        assertThat(mockObject, instanceOf(MockInterfaceImpl.class));
-    }
-    
-    @Test
-    public void missingImplementation() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
-        
-        ninjaProperties.setProperty("i.am.a.test.implementation", "does_not_exist");
-        
-        Injector injector = Guice.createInjector(new BaseAndClassicModules(ninjaProperties));
+    private static final String PROPERTY = "i.am.a.test.implementation";
+    // the factory loads the class by its binary name, which has a $ for a nested class
+    private static final String MOCK_IMPLEMENTATION = "ninja.utils.ImplFromPropertiesFactoryTest$MockInterfaceImpl";
 
-        // this will not work => we expect a runtime exception with the impl missing
-        thrown.expect(RuntimeException.class);
-        ImplFromPropertiesFactory<MockInterface> factory = new ImplFromPropertiesFactory<>(
-            injector, ninjaProperties, "i.am.a.test.implementation", MockInterface.class,
-            null, false, logger);
-    }
-    
-    @Test
-    public void missingImplementationDeferredUntilGet() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();  
-        
-        ninjaProperties.setProperty("i.am.a.test.implementation", "does_not_exist");
-        
-        Injector injector = Guice.createInjector(new BaseAndClassicModules(ninjaProperties));
+    private final NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
 
-        // this should be okay since we want to defer the resolution until a 'get'
-        ImplFromPropertiesFactory<MockInterface> factory = new ImplFromPropertiesFactory<>(
-            injector, ninjaProperties, "i.am.a.test.implementation", MockInterface.class,
-            null, true, logger);
-        
-        // this will not work => we expect a runtime exception with the impl missing
-        thrown.expect(RuntimeException.class);
-        factory.create();
+    public interface MockInterface {
     }
-    
-    @Test
-    public void configuredImplementation() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();   
-        
-        ninjaProperties.setProperty("i.am.a.test.implementation", "ninja.utils.ImplFromPropertiesFactoryTest$MockInterfaceImpl");
-        
-        Injector injector = Guice.createInjector(new BaseAndClassicModules(ninjaProperties));
 
-        ImplFromPropertiesFactory<MockInterface> factory = new ImplFromPropertiesFactory<>(
-            injector, ninjaProperties, "i.am.a.test.implementation", MockInterface.class,
-            null, false, logger);
-        
-        MockInterface mockObject = factory.create();
-        
-        assertThat(mockObject, instanceOf(MockInterfaceImpl.class));
+    public static class MockInterfaceImpl implements MockInterface {
     }
-    
-    @Test
-    public void implementationNotAnInstanceOfTarget() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();  
-        
-        ninjaProperties.setProperty("i.am.a.test.implementation", "java.lang.Object");
-        
-        Injector injector = Guice.createInjector(new BaseAndClassicModules(ninjaProperties));
 
-        ImplFromPropertiesFactory<MockInterface> factory = new ImplFromPropertiesFactory<>(
-            injector, ninjaProperties, "i.am.a.test.implementation", MockInterface.class,
-            null, true, logger);
-        
-        thrown.expect(RuntimeException.class);
-        MockInterface mockObject = factory.create();
+    @Test
+    void usesTheDefaultImplementationWhenNoneIsConfigured() {
+        assertThat(factory(MOCK_IMPLEMENTATION, false).create(), instanceOf(MockInterfaceImpl.class));
     }
-    
+
+    @Test
+    void usesTheConfiguredImplementation() {
+        ninjaProperties.setProperty(PROPERTY, MOCK_IMPLEMENTATION);
+
+        assertThat(factory(null, false).create(), instanceOf(MockInterfaceImpl.class));
+    }
+
+    @Test
+    void missingImplementationFailsWhenTheFactoryIsCreated() {
+        ninjaProperties.setProperty(PROPERTY, "does_not_exist");
+        Injector injector = injector();
+
+        assertThrows(RuntimeException.class, () -> factory(injector, null, false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"does_not_exist", "java.lang.Object"})
+    void deferredResolutionFailsOnCreate(String implementation) {
+        ninjaProperties.setProperty(PROPERTY, implementation);
+        ImplFromPropertiesFactory<MockInterface> factory = factory(null, true);
+
+        assertThrows(RuntimeException.class, factory::create);
+    }
+
+    private ImplFromPropertiesFactory<MockInterface> factory(String defaultImplementation, boolean deferred) {
+        return factory(injector(), defaultImplementation, deferred);
+    }
+
+    private ImplFromPropertiesFactory<MockInterface> factory(
+            Injector injector, String defaultImplementation, boolean deferred) {
+        return new ImplFromPropertiesFactory<>(injector, ninjaProperties, PROPERTY, MockInterface.class,
+                defaultImplementation, deferred, logger);
+    }
+
+    private Injector injector() {
+        return Guice.createInjector(new BaseAndClassicModules(ninjaProperties));
+    }
 }

@@ -16,95 +16,58 @@
 
 package ninja.template;
 
-import static org.junit.Assert.assertThat;
-
-import java.sql.Date;
-import java.sql.Time;
-import java.sql.Timestamp;
-import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-
-import org.hamcrest.CoreMatchers;
-import org.junit.Test;
-
 import freemarker.template.SimpleDate;
 import freemarker.template.SimpleScalar;
 import freemarker.template.TemplateModel;
+import java.sql.Date;
+import java.sql.Time;
+import java.sql.Timestamp;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.joda.time.LocalDateTime;
-import org.joda.time.LocalTime;
+import org.junit.jupiter.api.Named;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  *
  * @author James Moger
  */
-public class TemplateEngineFreemarkerPrettyTimeMethodTest {
+class TemplateEngineFreemarkerPrettyTimeMethodTest {
+    // 25 hours are "yesterday" even when the clocks change
+    private static final long YESTERDAY = LocalDateTime.now().minusHours(25).toDateTime().getMillis();
 
-    Map<Locale, String> expections = new HashMap<Locale, String>() {
+    @ParameterizedTest(name = "{0} in {1}")
+    @MethodSource
+    void describesTheAgeOfADate(SimpleDate date, Locale locale, String expected) throws Exception {
+        TemplateModel description = new TemplateEngineFreemarkerPrettyTimeMethod(locale).exec(List.of(date));
 
-        private static final long serialVersionUID = 1L;
-
-        {
-            put(Locale.ENGLISH, "1 day ago");
-            put(Locale.GERMAN, "vor 1 Tag");
-            put(Locale.FRENCH, "il y a 1 jour");
-            put(Locale.ITALIAN, "1 giorno fa");
-            put(Locale.CHINESE, "1 天 前");
-            put(Locale.JAPANESE, "1日前");
-            put(Locale.KOREAN, "1일 전");
-        }
-    };
-
-    @Test
-    public void testThatJavaUtilDateWorks() throws Exception {
-
-        test(new SimpleDate(new java.util.Date(getYesterdaysMillis()), SimpleDate.DATE));
+        assertThat(((SimpleScalar) description).getAsString(), equalTo(expected));
     }
 
-    @Test
-    public void testThatJavaSqlDateWorks() throws Exception {
-
-        test(new SimpleDate(new Date(getYesterdaysMillis())));
-    }
-
-    @Test
-    public void testThatJavaSqlTimeWorks() throws Exception {
-
-        test(new SimpleDate(new Time(getYesterdaysMillis())));
-    }
-
-    @Test
-    public void testThatJavaSqlTimestampWorks() throws Exception {
-
-        test(new SimpleDate(new Timestamp(getYesterdaysMillis())));
-    }
-
-    private long getYesterdaysMillis() {
-        // return yesterday => "25" works even for summertime
-        LocalDateTime localDateTime = LocalDateTime.now().minusHours(25);
-        return localDateTime.toDateTime().getMillis();
-    }
-
-    public void test(SimpleDate simpleDate) throws Exception {
-
-        for (Map.Entry<Locale, String> entry : expections.entrySet()) {
-
-            Locale locale = entry.getKey();
-            String expected = entry.getValue();
-
-            TemplateEngineFreemarkerPrettyTimeMethod method = new TemplateEngineFreemarkerPrettyTimeMethod(
-                    locale);
-
-            List args = new ArrayList();
-            args.add(simpleDate);
-
-            TemplateModel returnValue = method.exec(args);
-
-            assertThat(((SimpleScalar) returnValue).getAsString(),
-                    CoreMatchers.equalTo(expected));
-        }
+    static Stream<Arguments> describesTheAgeOfADate() {
+        Map<Locale, String> expectations = Map.of(
+                Locale.ENGLISH, "1 day ago",
+                Locale.GERMAN, "vor 1 Tag",
+                Locale.FRENCH, "il y a 1 jour",
+                Locale.ITALIAN, "1 giorno fa",
+                Locale.CHINESE, "1 天 前",
+                Locale.JAPANESE, "1日前",
+                Locale.KOREAN, "1일 전");
+        List<Named<SimpleDate>> dates = List.of(
+                named("java.util.Date", new SimpleDate(new java.util.Date(YESTERDAY), SimpleDate.DATE)),
+                named("java.sql.Date", new SimpleDate(new Date(YESTERDAY))),
+                named("java.sql.Time", new SimpleDate(new Time(YESTERDAY))),
+                named("java.sql.Timestamp", new SimpleDate(new Timestamp(YESTERDAY))));
+        return dates.stream().flatMap(date -> expectations.entrySet().stream()
+                .map(entry -> arguments(date, entry.getKey(), entry.getValue())));
     }
 }

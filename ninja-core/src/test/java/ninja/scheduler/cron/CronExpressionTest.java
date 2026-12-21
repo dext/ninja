@@ -15,193 +15,53 @@
  */
 package ninja.scheduler.cron;
 
-import org.junit.Assert;
-import org.junit.FixMethodOrder;
-import org.junit.Test;
-import org.junit.runners.MethodSorters;
-
 import java.time.LocalDateTime;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-/**
- * Unit tests for class {@link CronExpression}.
- */
-@FixMethodOrder(MethodSorters.NAME_ASCENDING)
-public class CronExpressionTest {
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-    @Test
-    public void everySeconds() {
-        final CronExpression cronExpression = new CronExpression("* * * * * *");
-        final LocalDateTime localDateTime = LocalDateTime.of(2022, 1, 23, 12, 0, 0); // Wednesday, February 23, 2022
+class CronExpressionTest {
+    @ParameterizedTest(name = "[{0}] after {1} is {2}")
+    @CsvSource(delimiter = '|', textBlock = """
+            # every second, minute, hour, day and month
+            * * * * * *         | 2022-01-23T12:00:00 | 2022-01-23T12:00:01
+            0 * * * * *         | 2022-01-23T12:00:00 | 2022-01-23T12:01:00
+            0 0 * * * *         | 2022-01-23T12:00:00 | 2022-01-23T13:00:00
+            0 0 0 * * *         | 2022-01-23T12:00:00 | 2022-01-24T00:00:00
+            0 0 0 1 * *         | 2022-02-23T12:00:00 | 2022-03-01T00:00:00
+            # twice a day from Monday to Friday: from a Wednesday, and from a Friday to the next Monday
+            0 30 2,14 * * 1-5   | 2022-02-23T12:00:00 | 2022-02-23T14:30:00
+            0 30 2,14 * * 1-5   | 2022-02-25T22:00:00 | 2022-02-28T02:30:00
+            # every Monday
+            30 28 22 * * 1      | 2022-02-23T12:00:00 | 2022-02-28T22:28:30
+            # every 5 seconds
+            */5 * * * * *       | 2022-02-25T12:00:05 | 2022-02-25T12:00:10
+            */5 * * * * *       | 2022-02-25T12:00:11 | 2022-02-25T12:00:15
+            # every second day of the month
+            0 59 23 */2 * *     | 2022-02-25T12:00:00 | 2022-02-26T23:59:00
+            0 59 23 */2 * *     | 2022-02-26T23:59:00 | 2022-02-28T23:59:00
+            # from the 2nd to the 5th of each month
+            0 12 10 2-5 * *     | 2022-02-25T12:00:00 | 2022-03-02T10:12:00
+            0 12 10 2-5 * *     | 2022-03-02T10:12:00 | 2022-03-03T10:12:00
+            0 12 10 2-5 * *     | 2022-03-04T10:12:00 | 2022-03-05T10:12:00
+            0 12 10 2-5 * *     | 2022-03-05T10:12:00 | 2022-04-02T10:12:00
+            """)
+    void findsTheNextTrigger(String expression, LocalDateTime now, LocalDateTime expected) {
+        long delay = new CronExpression(expression).getNextDelayMilliseconds(now);
 
-        final long delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        final LocalDateTime nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-
-        Assert.assertEquals(LocalDateTime.of(2022, 1, 23, 12, 0, 1), nextTriggerLocalDateTime);
+        assertEquals(expected, now.plusSeconds(delay / 1000));
     }
 
-    @Test
-    public void everyMinutes() {
-        final CronExpression cronExpression = new CronExpression("0 * * * * *");
-        final LocalDateTime localDateTime = LocalDateTime.of(2022, 1, 23, 12, 0, 0); // Wednesday, February 23, 2022
-
-        final long delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        final LocalDateTime nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-
-        Assert.assertEquals(LocalDateTime.of(2022, 1, 23, 12, 1, 0), nextTriggerLocalDateTime);
-    }
-
-    @Test
-    public void everyHours() {
-        final CronExpression cronExpression = new CronExpression("0 0 * * * *");
-        final LocalDateTime localDateTime = LocalDateTime.of(2022, 1, 23, 12, 0, 0); // Wednesday, February 23, 2022
-
-        final long delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        final LocalDateTime nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-
-        Assert.assertEquals(LocalDateTime.of(2022, 1, 23, 13, 0, 0), nextTriggerLocalDateTime);
-    }
-
-    @Test
-    public void everyDays() {
-        final CronExpression cronExpression = new CronExpression("0 0 0 * * *");
-        final LocalDateTime localDateTime = LocalDateTime.of(2022, 1, 23, 12, 0, 0); // Wednesday, February 23, 2022
-
-        final long delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        final LocalDateTime nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-
-        Assert.assertEquals(LocalDateTime.of(2022, 1, 24, 0, 0, 0), nextTriggerLocalDateTime);
-    }
-
-    @Test
-    public void everyMonths() {
-        final CronExpression cronExpression = new CronExpression("0 0 0 1 * *");
-        final LocalDateTime localDateTime = LocalDateTime.of(2022, 2, 23, 12, 0, 0); // Wednesday, February 23, 2022
-
-        final long delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        final LocalDateTime nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-
-        Assert.assertEquals(LocalDateTime.of(2022, 3, 1, 0, 0, 0), nextTriggerLocalDateTime);
-    }
-
-    @Test
-    public void everyTwiceADayFromMondayToFriday() {
-        // Twice a day (2h30 & 14h30) from Monday to Friday
-        final CronExpression cronExpression = new CronExpression("0 30 2,14 * * 1-5");
-
-        // Given: Wednesday, February 23, 2022 12:00:00
-        // Expected: Wednesday, February 23, 2022 14:30:00
-        LocalDateTime localDateTime = LocalDateTime.of(2022, 2, 23, 12, 0, 0);
-        long delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        LocalDateTime nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-        Assert.assertEquals(LocalDateTime.of(2022, 2, 23, 14, 30, 0), nextTriggerLocalDateTime);
-
-        // Given: Friday, February 25, 2022 22:00:00
-        // Expected: Monday, February 28, 2022 02:30:00
-        localDateTime = LocalDateTime.of(2022, 2, 25, 22, 0, 0);
-        delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-        Assert.assertEquals(LocalDateTime.of(2022, 2, 28, 2, 30, 0), nextTriggerLocalDateTime);
-    }
-
-    @Test
-    public void everyMondayAt22h28_30sec() {
-        final CronExpression cronExpression = new CronExpression("30 28 22 * * 1");
-        final LocalDateTime localDateTime = LocalDateTime.of(2022, 2, 23, 12, 0, 0); // Wednesday, February 23, 2022
-
-        final long delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        final LocalDateTime nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-
-        Assert.assertEquals(LocalDateTime.of(2022, 2, 28, 22, 28, 30), nextTriggerLocalDateTime);
-    }
-
-    @Test
-    public void every5Seconds() {
-        final CronExpression cronExpression = new CronExpression("*/5 * * * * *");
-
-        // Given: Friday, February 25, 2022 12:00:05
-        // Expected: Monday, February 25, 2022 12:00:10
-        LocalDateTime localDateTime = LocalDateTime.of(2022, 2, 25, 12, 0, 5); // Wednesday, February 23, 2022
-        long delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        LocalDateTime nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-        Assert.assertEquals(LocalDateTime.of(2022, 2, 25, 12, 0, 10), nextTriggerLocalDateTime);
-
-        // Given: Friday, February 25, 2022 12:00:11
-        // Expected: Monday, February 25, 2022 12:00:15
-        localDateTime = LocalDateTime.of(2022, 2, 25, 12, 0, 11); // Wednesday, February 23, 2022
-        delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-        Assert.assertEquals(LocalDateTime.of(2022, 2, 25, 12, 0, 15), nextTriggerLocalDateTime);
-    }
-
-    @Test
-    public void everyOddDayOfTheMonthAt23h59() {
-        final CronExpression cronExpression = new CronExpression("0 59 23 */2 * *");
-
-        // Given: Friday, February 25, 2022 12:00:00
-        // Expected: Monday, February 26, 2022 23:59:00
-        LocalDateTime localDateTime = LocalDateTime.of(2022, 2, 25, 12, 0, 0); // Wednesday, February 23, 2022
-        long delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        LocalDateTime nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-        Assert.assertEquals(LocalDateTime.of(2022, 2, 26, 23, 59, 0), nextTriggerLocalDateTime);
-
-        // Given: Friday, February 26, 2022 23:59:00
-        // Expected: Monday, February 28, 2022 23:59:00
-        localDateTime = LocalDateTime.of(2022, 2, 26, 23, 59, 0); // Wednesday, February 23, 2022
-        delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-        Assert.assertEquals(LocalDateTime.of(2022, 2, 28, 23, 59, 0), nextTriggerLocalDateTime);
-    }
-
-    @Test
-    public void from2to5OfEachMonthAt10h12() {
-        final CronExpression cronExpression = new CronExpression("0 12 10 2-5 * *");
-
-        // Given: Friday, February 25, 2022 12:00:00
-        // Expected: Wednesday, March 02, 2022 10:12:00
-        LocalDateTime localDateTime = LocalDateTime.of(2022, 2, 25, 12, 0, 0); // Wednesday, February 23, 2022
-        long delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        LocalDateTime nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-        Assert.assertEquals(LocalDateTime.of(2022, 3, 2, 10, 12, 0), nextTriggerLocalDateTime);
-
-        // Given: Wednesday, March 02, 2022 10:12:00
-        // Expected: Thursday, March 03, 2022 10:12:00
-        localDateTime = LocalDateTime.of(2022, 3, 2, 10, 12, 0); // Wednesday, February 23, 2022
-        delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-        Assert.assertEquals(LocalDateTime.of(2022, 3, 3, 10, 12, 0), nextTriggerLocalDateTime);
-
-        // Given: Friday, March 04, 2022 10:12:00
-        // Expected: Saturday, March 05, 2022 10:12:00
-        localDateTime = LocalDateTime.of(2022, 3, 4, 10, 12, 0); // Wednesday, February 23, 2022
-        delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-        Assert.assertEquals(LocalDateTime.of(2022, 3, 5, 10, 12, 0), nextTriggerLocalDateTime);
-
-        // Given: Saturday, March 05, 2022 10:12:00
-        // Expected: Saturday, April 02, 2022 10:12:00
-        localDateTime = LocalDateTime.of(2022, 3, 5, 10, 12, 0); // Wednesday, February 23, 2022
-        delay = cronExpression.getNextDelayMilliseconds(localDateTime);
-        nextTriggerLocalDateTime = localDateTime.plusSeconds(delay / 1000);
-        Assert.assertEquals(LocalDateTime.of(2022, 4, 2, 10, 12, 0), nextTriggerLocalDateTime);
-    }
-
-    @Test(expected = BadCronExpressionException.class)
-    public void badPartSingleValueTooHigh() {
-        new CronExpression("125 12 10 2-5 * *");
-    }
-
-    @Test(expected = BadCronExpressionException.class)
-    public void badPartListValueTooHigh() {
-        new CronExpression("1,2,71,4 12 10 2-5 * *");
-    }
-
-    @Test(expected = BadCronExpressionException.class)
-    public void badCronExpressionSize() {
-        new CronExpression("1,2,71,4 * *");
-    }
-
-    @Test(expected = BadCronExpressionException.class)
-    public void badCronExpressionTooManyWildcard() {
-        new CronExpression("0 12 10 2-5 ** *");
+    @ParameterizedTest(name = "{0}: [{1}]")
+    @CsvSource(delimiter = '|', textBlock = """
+            value too high         | 125 12 10 2-5 * *
+            value in list too high | 1,2,71,4 12 10 2-5 * *
+            too few parts          | 1,2,71,4 * *
+            too many wildcards     | 0 12 10 2-5 ** *
+            """)
+    void rejectsABadExpression(String description, String expression) {
+        assertThrows(BadCronExpressionException.class, () -> new CronExpression(expression));
     }
 }

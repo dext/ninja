@@ -16,31 +16,18 @@
 
 package ninja.servlet;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
+import com.google.common.collect.Maps;
+import com.google.inject.Injector;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.util.HashSet;
 import java.util.Map;
-
 import javax.servlet.ReadListener;
 import javax.servlet.ServletContext;
 import javax.servlet.ServletInputStream;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-
 import ninja.ContentTypes;
 import ninja.Context;
 import ninja.Cookie;
@@ -49,7 +36,6 @@ import ninja.Results;
 import ninja.Route;
 import ninja.bodyparser.BodyParserEngine;
 import ninja.bodyparser.BodyParserEngineManager;
-import ninja.params.ParamParser;
 import ninja.params.ParamParsers;
 import ninja.session.FlashScope;
 import ninja.session.Session;
@@ -57,20 +43,34 @@ import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
 import ninja.utils.ResultHandler;
 import ninja.validation.Validation;
-
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.google.common.collect.Maps;
-import com.google.inject.Injector;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-@RunWith(MockitoJUnitRunner.class)
-public class NinjaServletContextTest {
-
+// Stubs for one header, parameter or property are lenient, because the context also reads others that are not stubbed.
+@ExtendWith(MockitoExtension.class)
+class NinjaServletContextTest {
     @Mock
     private Session sessionCookie;
 
@@ -100,7 +100,7 @@ public class NinjaServletContextTest {
 
     @Mock
     private BodyParserEngine bodyParserEngine;
-    
+
     @Mock
     private NinjaProperties ninjaProperties;
 
@@ -109,117 +109,98 @@ public class NinjaServletContextTest {
 
     private NinjaServletContext context;
 
-    @Before
-    public final void setUp() {
+    @BeforeEach
+    void setUp() {
         //default setup for httpServlet request.
         //According to servlet spec the following will be returned:
         when(httpServletRequest.getContextPath()).thenReturn("");
         when(httpServletRequest.getRequestURI()).thenReturn("/");
 
         context = new NinjaServletContext(
-                bodyParserEngineManager, 
-                flashCookie, 
+                bodyParserEngineManager,
+                flashCookie,
                 ninjaProperties,
                 resultHandler,
                 sessionCookie,
                 validation,
                 injector,
-                new ParamParsers(new HashSet<ParamParser>()));
+                new ParamParsers(new HashSet<>()));
+    }
+
+    private void initContext() {
+        context.init(servletContext, httpServletRequest, httpServletResponse);
+    }
+
+    private void assertCookieWritten(String expectedValue, int expectedMaxAge) {
+        ArgumentCaptor<javax.servlet.http.Cookie> cookieCaptor = ArgumentCaptor.forClass(javax.servlet.http.Cookie.class);
+        verify(httpServletResponse).addCookie(cookieCaptor.capture());
+        javax.servlet.http.Cookie cookie = cookieCaptor.getValue();
+        assertAll(
+                () -> assertEquals("cookie", cookie.getName()),
+                () -> assertEquals(expectedValue, cookie.getValue()),
+                () -> assertEquals("/", cookie.getPath()),
+                () -> assertFalse(cookie.getSecure()),
+                () -> assertEquals(expectedMaxAge, cookie.getMaxAge()));
     }
 
     @Test
-    public void testGetRequestUri() {
-
-        //say the httpServletRequest to return a certain value:
+    void getRequestUri() {
         when(httpServletRequest.getRequestURI()).thenReturn("/index");
 
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
-        //make sure this is correct
         assertEquals("/index", context.getRequestPath());
     }
 
     @Test
-    public void testGetHostname() {
+    void getHostname() {
+        lenient().when(httpServletRequest.getHeader("host")).thenReturn("test.com");
 
-        //say the httpServletRequest to return a certain value:
-        when(httpServletRequest.getHeader("host")).thenReturn("test.com");
+        initContext();
 
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        //make sure this is correct
         assertEquals("test.com", context.getHostname());
     }
 
     @Test
-    public void testGetRemoteAddrReturnsDefaultRemoteAddr() {
-
-        //say the httpServletRequest to return a certain value:
+    void getRemoteAddrReturnsDefaultRemoteAddr() {
         when(httpServletRequest.getRemoteAddr()).thenReturn("mockedRemoteAddr");
 
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
-        //make sure this is correct
         assertEquals("mockedRemoteAddr", context.getRemoteAddr());
     }
-    
-    @Test
-    public void testGetRemoteAddrParsesXForwardedForIfSetInApplicationConf() {
 
-        //say the httpServletRequest to return a certain value:
-        when(httpServletRequest.getHeader(Context.X_FORWARD_HEADER)).thenReturn("192.168.1.44");
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            192.168.1.44                          | 192.168.1.44
+            192.168.1.1, 192.168.1.2, 192.168.1.3 | 192.168.1.1
+            """)
+    void getRemoteAddrParsesXForwardedForIfSetInApplicationConf(String xForwardedFor, String expected) {
+        lenient().when(httpServletRequest.getHeader(Context.X_FORWARD_HEADER)).thenReturn(xForwardedFor);
+        lenient().when(ninjaProperties.getBooleanWithDefault(Context.NINJA_PROPERTIES_X_FORWARDED_FOR, false)).thenReturn(true);
 
-        when(ninjaProperties.getBooleanWithDefault(Context.NINJA_PROPERTIES_X_FORWARDED_FOR, false))
-                .thenReturn(Boolean.TRUE);
+        initContext();
 
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        //make sure this is correct
-        assertEquals("192.168.1.44", context.getRemoteAddr());
+        assertEquals(expected, context.getRemoteAddr());
     }
-    
+
     @Test
-    public void testGetRemoteAddrParsesXForwardedForIfMoreThanOneHostPresent() {
-
-        //say the httpServletRequest to return a certain value:
-        when(httpServletRequest.getHeader(Context.X_FORWARD_HEADER)).thenReturn("192.168.1.1, 192.168.1.2, 192.168.1.3");
-
-        when(ninjaProperties.getBooleanWithDefault(Context.NINJA_PROPERTIES_X_FORWARDED_FOR, false))
-                .thenReturn(Boolean.TRUE);
-
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        //make sure this is correct
-        assertEquals("192.168.1.1", context.getRemoteAddr());
-    }
-    
-    @Test
-    public void testGetRemoteAddrUsesFallbackIfXForwardedForIsNotValidInetAddr() {
-
-        //say the httpServletRequest to return a certain value:
+    void getRemoteAddrUsesFallbackIfXForwardedForIsNotValidInetAddr() {
         when(httpServletRequest.getRemoteAddr()).thenReturn("mockedRemoteAddr");
-        when(httpServletRequest.getHeader(Context.X_FORWARD_HEADER)).thenReturn("I_AM_NOT_A_VALID_ADDRESS");
+        lenient().when(httpServletRequest.getHeader(Context.X_FORWARD_HEADER)).thenReturn("I_AM_NOT_A_VALID_ADDRESS");
 
-        when(ninjaProperties.getBooleanWithDefault(Context.NINJA_PROPERTIES_X_FORWARDED_FOR, false))
+        lenient().when(ninjaProperties.getBooleanWithDefault(Context.NINJA_PROPERTIES_X_FORWARDED_FOR, false))
                 .thenReturn(Boolean.TRUE);
 
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
-        //make sure this is correct
         assertEquals("mockedRemoteAddr", context.getRemoteAddr());
     }
 
     @Test
-    public void testAddCookieViaResult() {
+    void addCookieViaResult() {
         Cookie cookie = Cookie.builder("cookie", "yum").setDomain("domain").build();
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        //context.addCookie(cookie);
+        initContext();
 
         //generate an arbitrary result:
         Result result = Results.html();
@@ -228,43 +209,25 @@ public class NinjaServletContextTest {
         //finalize the headers => the cookies must be copied over to the servletcookies
         context.finalizeHeaders(result);
 
-        //and verify the stuff:
-        ArgumentCaptor<javax.servlet.http.Cookie> cookieCaptor = ArgumentCaptor.forClass(javax.servlet.http.Cookie.class);
-        verify(httpServletResponse).addCookie(cookieCaptor.capture());
-
-        javax.servlet.http.Cookie resultCookie = cookieCaptor.getValue();
-        assertThat(resultCookie.getName(), equalTo("cookie"));
-        assertThat(resultCookie.getValue(), equalTo("yum"));
-        assertThat(resultCookie.getPath(), equalTo("/"));
-        assertThat(resultCookie.getSecure(), equalTo(false));
-        assertThat(resultCookie.getMaxAge(), equalTo(-1));
+        assertCookieWritten("yum", -1);
     }
-    
+
     @Test
-    public void testAddCookieViaContext() {
+    void addCookieViaContext() {
         Cookie cookie = Cookie.builder("cookie", "yummy").setDomain("domain").build();
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
         context.addCookie(cookie);
-        
+
         //finalize the headers => the cookies must be copied over to the servletcookies
         context.finalizeHeaders(Results.html());
-        
-        //and verify the stuff:
-        ArgumentCaptor<javax.servlet.http.Cookie> cookieCaptor = ArgumentCaptor.forClass(javax.servlet.http.Cookie.class);
-        verify(httpServletResponse).addCookie(cookieCaptor.capture());
 
-        javax.servlet.http.Cookie resultCookie = cookieCaptor.getValue();
-        assertThat(resultCookie.getName(), equalTo("cookie"));
-        assertThat(resultCookie.getValue(), equalTo("yummy"));
-        assertThat(resultCookie.getPath(), equalTo("/"));
-        assertThat(resultCookie.getSecure(), equalTo(false));
-        assertThat(resultCookie.getMaxAge(), equalTo(-1));
+        assertCookieWritten("yummy", -1);
     }
 
     @Test
-    public void addCookieWithSameSiteWritesSetCookieHeader() {
+    void addCookieWithSameSiteWritesSetCookieHeader() {
         Cookie cookie = Cookie.builder("cookie", "yummy").setHttpOnly(true).setSameSite(Cookie.SameSite.LAX).build();
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         context.addCookie(cookie);
 
@@ -274,68 +237,58 @@ public class NinjaServletContextTest {
     }
 
     @Test
-    public void testUnsetCookieViaContext() {
+    void unsetCookieViaContext() {
         Cookie cookie = Cookie.builder("cookie", "yummy").setDomain("domain").build();
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
         context.unsetCookie(cookie);
-        
+
         //finalize the headers => the cookies must be copied over to the servletcookies
         context.finalizeHeaders(Results.html());
 
-        //and verify the stuff:
-        ArgumentCaptor<javax.servlet.http.Cookie> cookieCaptor = ArgumentCaptor.forClass(javax.servlet.http.Cookie.class);
-        verify(httpServletResponse).addCookie(cookieCaptor.capture());
-
-        javax.servlet.http.Cookie resultCookie = cookieCaptor.getValue();
-        assertThat(resultCookie.getName(), equalTo("cookie"));
-        assertThat(resultCookie.getValue(), equalTo("yummy"));
-        assertThat(resultCookie.getPath(), equalTo("/"));
-        assertThat(resultCookie.getSecure(), equalTo(false));
-        assertThat(resultCookie.getMaxAge(), equalTo(0));
+        assertCookieWritten("yummy", 0);
     }
 
     @Test
-    public void getCookieTest() {
+    void getCookie() {
         javax.servlet.http.Cookie servletCookie1 = new javax.servlet.http.Cookie("contextCookie1", "theValue1");
         javax.servlet.http.Cookie servletCookie2 = new javax.servlet.http.Cookie("contextCookie2", "theValue2");
-        javax.servlet.http.Cookie [] servletCookies = {servletCookie1, servletCookie2};
+        javax.servlet.http.Cookie[] servletCookies = {servletCookie1, servletCookie2};
 
         when(httpServletRequest.getCookies()).thenReturn(servletCookies);
 
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         // negative test:
         ninja.Cookie doesNotExist = context.getCookie("doesNotExist");
         assertNull(doesNotExist);
 
-        // test  against cookie that is really there
+        // test against cookie that is really there
         ninja.Cookie cookie1 = context.getCookie("contextCookie1");
 
-        assertEquals(cookie1.getName(), "contextCookie1");
-        assertEquals(cookie1.getValue(), "theValue1");
+        assertEquals("contextCookie1", cookie1.getName());
+        assertEquals("theValue1", cookie1.getValue());
 
         // test 2 against cookie that is really there
-        ninja.Cookie cookie2= context.getCookie("contextCookie2");
+        ninja.Cookie cookie2 = context.getCookie("contextCookie2");
 
-        assertEquals(cookie2.getName(), "contextCookie2");
-        assertEquals(cookie2.getValue(), "theValue2");
+        assertEquals("contextCookie2", cookie2.getName());
+        assertEquals("theValue2", cookie2.getValue());
     }
 
-
     @Test
-    public void hasCookieTest() {
+    void hasCookie() {
         javax.servlet.http.Cookie servletCookie1 = new javax.servlet.http.Cookie("contextCookie1", "theValue1");
         javax.servlet.http.Cookie servletCookie2 = new javax.servlet.http.Cookie("contextCookie2", "theValue2");
-        javax.servlet.http.Cookie [] servletCookies = {servletCookie1, servletCookie2};
+        javax.servlet.http.Cookie[] servletCookies = {servletCookie1, servletCookie2};
 
         when(httpServletRequest.getCookies()).thenReturn(servletCookies);
 
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         // negative test:
         assertFalse(context.hasCookie("doesNotExist"));
 
-        // test  against cookie that is really there
+        // test against cookie that is really there
         assertTrue(context.hasCookie("contextCookie1"));
 
         // test 2 against cookie that is really there
@@ -343,16 +296,15 @@ public class NinjaServletContextTest {
     }
 
     @Test
-    public void getCookiesTest() {
-
+    void getCookies() {
         javax.servlet.http.Cookie servletCookie1 = new javax.servlet.http.Cookie("contextCookie1", "theValue");
         javax.servlet.http.Cookie servletCookie2 = new javax.servlet.http.Cookie("contextCookie2", "theValue");
-        javax.servlet.http.Cookie [] servletCookiesEmpty = {};
-        javax.servlet.http.Cookie [] servletCookies = {servletCookie1, servletCookie2};
+        javax.servlet.http.Cookie[] servletCookiesEmpty = {};
+        javax.servlet.http.Cookie[] servletCookies = {servletCookie1, servletCookie2};
 
         when(httpServletRequest.getCookies()).thenReturn(servletCookiesEmpty);
 
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         //test when there are no cookies.
         assertEquals(0, context.getCookies().size());
@@ -360,132 +312,108 @@ public class NinjaServletContextTest {
         // now return some cookies:
         when(httpServletRequest.getCookies()).thenReturn(servletCookies);
 
-
         assertEquals(2, context.getCookies().size());
-
-
     }
 
-
     @Test
-    public void testGetPathParameter() {
-    	//init the context
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    void getPathParameter() {
+        initContext();
 
         //mock a parametermap:
         Map<String, String> parameterMap = Maps.newHashMap();
         parameterMap.put("parameter", "parameter");
 
-        //and return the parameter map when any parameter is called...
         when(route.getPathParametersEncoded(anyString())).thenReturn(parameterMap);
 
         context.setRoute(route);
 
         //this parameter is not there and must return null
-        assertEquals(null, context.getPathParameter("parameter_not_set"));
+        assertNull(context.getPathParameter("parameter_not_set"));
 
         assertEquals("parameter", context.getPathParameter("parameter"));
-
     }
 
     @Test
-    public void testGetPathParameterDecodingWorks() {
-        //init the context
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    void getPathParameterDecodingWorks() {
+        initContext();
 
         //mock a parametermap:
         Map<String, String> parameterMap = Maps.newHashMap();
         parameterMap.put("parameter", "blue%2Fred%3Fand+green%E2%82%AC%2f");
 
-        //and return the parameter map when any parameter is called...
         when(route.getPathParametersEncoded(anyString())).thenReturn(parameterMap);
 
         context.setRoute(route);
 
         //that is how the above parameter looks decoded correctly:
         assertEquals("blue/red?and+green€/", context.getPathParameter("parameter"));
-
     }
 
-
     @Test
-    public void testGetPathParameterAsInteger() {
-    	//init the context
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    void getPathParameterAsInteger() {
+        initContext();
 
         //mock a parametermap:
         Map<String, String> parameterMap = Maps.newHashMap();
         parameterMap.put("parameter", "parameter");
 
-        //and return the parameter map when any parameter is called...
         when(route.getPathParametersEncoded(anyString())).thenReturn(parameterMap);
 
         context.setRoute(route);
 
         //this will not work and return null
-        assertEquals(null, context.getPathParameterAsInteger("parameter"));
+        assertNull(context.getPathParameterAsInteger("parameter"));
 
         //now set an integer into the parametermap:
         parameterMap.put("parameter", "1");
 
         //this will work and return 1
         assertEquals(Integer.valueOf(1), context.getPathParameterAsInteger("parameter"));
-
     }
 
     @Test
-    public void testGetParameter() {
+    void getParameter() {
+        initContext();
 
-    	//init the context
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        //and return the parameter map when any parameter is called...
-        when(httpServletRequest.getParameter("key")).thenReturn("value");
+        lenient().when(httpServletRequest.getParameter("key")).thenReturn("value");
 
         //this will not work and return null
-        assertEquals(null, context.getParameter("key_not_there"));
+        assertNull(context.getParameter("key_not_there"));
 
         //this will return the default value:
         assertEquals("defaultValue", context.getParameter("key_not_there", "defaultValue"));
 
         //this will work as the value is there...
         assertEquals("value", context.getParameter("key"));
-
     }
 
     @Test
-    public void testGetParameterAsInteger() {
+    void getParameterAsInteger() {
+        initContext();
 
-    	//init the context
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        //and return the parameter map when any parameter is called...
-        when(httpServletRequest.getParameter("key")).thenReturn("1");
+        lenient().when(httpServletRequest.getParameter("key")).thenReturn("1");
 
         //this will not work and return null
-        assertEquals(null, context.getParameterAsInteger("key_not_there"));
+        assertNull(context.getParameterAsInteger("key_not_there"));
 
         //this will return the default value:
         assertEquals(Integer.valueOf(100), context.getParameterAsInteger("key_not_there", 100));
 
         //this will work as the value is there...
         assertEquals(Integer.valueOf(1), context.getParameterAsInteger("key"));
-
     }
 
     @Test
-    public void testGetParameterAs() {
-        //init the context
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    void getParameterAs() {
+        initContext();
 
-        //and return the parameter map when any parameter is called...
-        when(httpServletRequest.getParameter("key1")).thenReturn("100");
-        when(httpServletRequest.getParameter("key2")).thenReturn("true");
-        when(httpServletRequest.getParameter("key3")).thenReturn("10.1");
-        when(httpServletRequest.getParameter("key4")).thenReturn("x");
+        lenient().when(httpServletRequest.getParameter("key1")).thenReturn("100");
+        lenient().when(httpServletRequest.getParameter("key2")).thenReturn("true");
+        lenient().when(httpServletRequest.getParameter("key3")).thenReturn("10.1");
+        lenient().when(httpServletRequest.getParameter("key4")).thenReturn("x");
 
         //this will not work and return null
-        assertEquals(null, context.getParameterAs("key", Long.class));
+        assertNull(context.getParameterAs("key", Long.class));
 
         assertEquals(Integer.valueOf(100), context.getParameterAs("key1", Integer.class));
         assertEquals(Long.valueOf(100), context.getParameterAs("key1", Long.class));
@@ -495,23 +423,19 @@ public class NinjaServletContextTest {
     }
 
     @Test
-    public void testGetRequestParameterString() {
-        // we got a context
+    void getRequestParameterString() {
         when(httpServletRequest.getContextPath()).thenReturn("/");
 
-        // we got a request uri
         when(httpServletRequest.getQueryString()).thenReturn("key=private&hash=%93%af%f2%3b");
 
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         assertEquals("key=private&hash=%93%af%f2%3b", context.getRequestParameterString());
     }
 
     @Test
-    public void testContentTypeGetsConvertedProperlyUponFinalize() {
-
-        //init the context
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    void contentTypeGetsConvertedProperlyUponFinalize() {
+        initContext();
 
         //this must be Content-Type: application/json; encoding=utf-8
         Result result = Results.json();
@@ -522,12 +446,9 @@ public class NinjaServletContextTest {
         verify(httpServletResponse).setContentType(result.getContentType());
     }
 
-
     @Test
-    public void testContentTypeWithNullEncodingGetsConvertedProperlyUponFinalize() {
-
-        //init the context
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    void contentTypeWithNullEncodingGetsConvertedProperlyUponFinalize() {
+        initContext();
 
         //this must be Content-Type: application/json; encoding=utf-8
         Result result = Results.json();
@@ -541,238 +462,109 @@ public class NinjaServletContextTest {
     }
 
     @Test
-    public void testGetRequestPathWorksAsExpectedWithContext() {
-
-        // we got a context
+    void getRequestPathWorksAsExpectedWithContext() {
         when(httpServletRequest.getContextPath()).thenReturn("/my/funky/prefix");
 
-        // we got a request uri
         when(httpServletRequest.getRequestURI()).thenReturn("/my/funky/prefix/myapp/is/here");
 
-
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
+        initContext();
 
         assertEquals("/myapp/is/here", context.getRequestPath());
-
     }
 
     @Test
-    public void testGetRequestPathWorksAsExpectedWithOutContext() {
-
+    void getRequestPathWorksAsExpectedWithOutContext() {
         // we got not context.
         // according to spec it will return an empty string
         when(httpServletRequest.getContextPath()).thenReturn("");
         when(httpServletRequest.getRequestURI()).thenReturn("/index");
-        // we got a request uri
         when(httpServletRequest.getRequestURI()).thenReturn("/myapp/is/here");
 
-
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
+        initContext();
 
         assertEquals("/myapp/is/here", context.getRequestPath());
-
     }
 
-    @Test
-    public void testGetRequestContentType() {
-        String contentType = "text/html";
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"text/html", "text/html; charset=UTF-8"})
+    void getRequestContentType(String contentType) {
         when(httpServletRequest.getContentType()).thenReturn(contentType);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        assertEquals(contentType, context.getRequestContentType());
-
-        contentType = null;
-        when(httpServletRequest.getContentType()).thenReturn(contentType);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        assertNull(context.getRequestContentType());
-
-        contentType = "text/html; charset=UTF-8";
-        when(httpServletRequest.getContentType()).thenReturn(contentType);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         assertEquals(contentType, context.getRequestContentType());
     }
 
-    @Test
-    public void testGetAcceptContentType() {
-        when(httpServletRequest.getHeader("accept")).thenReturn(null);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.TEXT_HTML, context.getAcceptContentType());
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+                                                             | text/html
+            ''                                               | text/html
+            totally_unknown                                  | totally_unknown
+            application/protobuf                             | application/protobuf
+            application/protobuf;q=1, application/json;q=0.7 | application/protobuf
+            application/json                                 | application/json
+            application/json, text/plain                     | application/json
+            application/json;q=0.9, text/plain;q=0.5         | application/json
+            text/html, application/json                      | text/html
+            text/html;q=1, application/json;q=0.9            | text/html
+            application/xhtml, application/json              | text/html
+            application/xhtml;q=1, application/json;q=0.9    | text/html
+            text/plain                                       | text/plain
+            text/*;q=0.3, text/html;q=0.7, text/html;level=1, text/html;level=2;q=0.4, */*;q=0.5 | text/html
+            """)
+    void getAcceptContentType(String accept, String expectedContentType) {
+        lenient().when(httpServletRequest.getHeader("accept")).thenReturn(accept);
+        initContext();
 
-        when(httpServletRequest.getHeader("accept")).thenReturn("");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.TEXT_HTML, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("totally_unknown");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals("totally_unknown", context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("application/protobuf");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals("application/protobuf", context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("text/*;q=0.3, text/html;q=0.7, text/html;level=1, text/html;level=2;q=0.4, */*;q=0.5");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.TEXT_HTML, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("application/protobuf;q=1, application/json;q=0.7");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals("application/protobuf", context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("application/json");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.APPLICATION_JSON, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("text/html;q=1, application/json;q=0.9");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.TEXT_HTML, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("application/xhtml;q=1, application/json;q=0.9");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.TEXT_HTML, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("text/plain");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.TEXT_PLAIN, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("application/json;q=0.9, text/plain;q=0.5");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.APPLICATION_JSON, context.getAcceptContentType());
+        assertEquals(expectedContentType, context.getAcceptContentType());
     }
 
-    @Test
-    public void testGetAcceptContentTypeLegacy() {
-        when(httpServletRequest.getHeader("accept")).thenReturn(null);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.TEXT_HTML, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.TEXT_HTML, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("totally_unknown");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals("totally_unknown", context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("application/json");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.APPLICATION_JSON, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("text/html, application/json");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.TEXT_HTML, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("application/xhtml, application/json");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.TEXT_HTML, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("text/plain");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.TEXT_PLAIN, context.getAcceptContentType());
-
-        when(httpServletRequest.getHeader("accept")).thenReturn("application/json, text/plain");
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-        assertEquals(Result.APPLICATION_JSON, context.getAcceptContentType());
-    }
-
-    @Test
-    public void testGetAcceptEncoding() {
-        String encoding = "compress, gzip";
-        when(httpServletRequest.getHeader("accept-encoding")).thenReturn(encoding);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        assertEquals(encoding, context.getAcceptEncoding());
-
-        encoding = null;
-        when(httpServletRequest.getHeader("accept-encoding")).thenReturn(encoding);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        assertNull(context.getAcceptEncoding());
-
-        encoding = "gzip;q=1.0, identity; q=0.5, *;q=0";
-        when(httpServletRequest.getHeader("accept-encoding")).thenReturn(encoding);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"compress, gzip", "gzip;q=1.0, identity; q=0.5, *;q=0"})
+    void getAcceptEncoding(String encoding) {
+        lenient().when(httpServletRequest.getHeader("accept-encoding")).thenReturn(encoding);
+        initContext();
 
         assertEquals(encoding, context.getAcceptEncoding());
     }
 
-    @Test
-    public void testGetAcceptLanguage() {
-        String language = "de";
-        when(httpServletRequest.getHeader("accept-language")).thenReturn(language);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        assertEquals(language, context.getAcceptLanguage());
-
-        language = null;
-        when(httpServletRequest.getHeader("accept-language")).thenReturn(language);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        assertNull(context.getAcceptLanguage());
-
-        language = "da, en-gb;q=0.8, en;q=0.7";
-        when(httpServletRequest.getHeader("accept-language")).thenReturn(language);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"de", "da, en-gb;q=0.8, en;q=0.7"})
+    void getAcceptLanguage(String language) {
+        lenient().when(httpServletRequest.getHeader("accept-language")).thenReturn(language);
+        initContext();
 
         assertEquals(language, context.getAcceptLanguage());
     }
 
-    @Test
-    public void testGetAcceptCharset() {
-        String charset = "UTF-8";
-        when(httpServletRequest.getHeader("accept-charset")).thenReturn(charset);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        assertEquals(charset, context.getAcceptCharset());
-
-        charset = null;
-        when(httpServletRequest.getHeader("accept-charset")).thenReturn(charset);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        assertNull(context.getAcceptCharset());
-
-        charset = "iso-8859-5, unicode-1-1;q=0.8";
-        when(httpServletRequest.getHeader("accept-charset")).thenReturn(charset);
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"UTF-8", "iso-8859-5, unicode-1-1;q=0.8"})
+    void getAcceptCharset(String charset) {
+        lenient().when(httpServletRequest.getHeader("accept-charset")).thenReturn(charset);
+        initContext();
 
         assertEquals(charset, context.getAcceptCharset());
     }
 
-    /**
-     * This is the default mode.
-     *
-     * We get a Content-Type: application/json and want to parse the incoming json.
-     */
-    @Test
-    public void testParseBodyJsonWorks() {
+    @ParameterizedTest
+    @CsvSource({"application/json; charset=utf-8, application/json", "application/xml, application/xml"})
+    void parseBodyUsesTheEngineOfTheContentType(String requestContentType, String engineContentType) {
+        Dummy dummy = new Dummy();
+        when(httpServletRequest.getContentType()).thenReturn(requestContentType);
+        initContext();
+        when(bodyParserEngineManager.getBodyParserEngineForContentType(engineContentType)).thenReturn(bodyParserEngine);
+        when(bodyParserEngine.invoke(context, Dummy.class)).thenReturn(dummy);
 
-
-        when(httpServletRequest.getContentType()).thenReturn("application/json; charset=utf-8");
-
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        when(bodyParserEngineManager.getBodyParserEngineForContentType("application/json")).thenReturn(bodyParserEngine);
-        when(bodyParserEngine.invoke(context, Dummy.class)).thenReturn(new Dummy());
-
-        Object o = context.parseBody(Dummy.class);
-
-        verify(bodyParserEngineManager).getBodyParserEngineForContentType("application/json");
-        assertTrue(o instanceof Dummy);
-
-
+        assertSame(dummy, context.parseBody(Dummy.class));
     }
     @Test
-    public void testParseBodyPostWorks() {
-
-
+    void parseBodyPostWorks() {
         when(httpServletRequest.getContentType()).thenReturn(ContentTypes.APPLICATION_POST_FORM);
 
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         when(bodyParserEngineManager.getBodyParserEngineForContentType(ContentTypes.APPLICATION_POST_FORM)).thenReturn(bodyParserEngine);
         Dummy dummy = new Dummy();
@@ -783,20 +575,17 @@ public class NinjaServletContextTest {
         Dummy o = context.parseBody(Dummy.class);
 
         verify(bodyParserEngineManager).getBodyParserEngineForContentType(ContentTypes.APPLICATION_POST_FORM);
-        assertTrue(o instanceof Dummy);
-        assertTrue(o.name.equals(dummy.name));
-        assertTrue(o.count.equals(dummy.count));
+        assertSame(dummy, o);
     }
 
     /**
      * Test for isJson
      */
     @Test
-    public void testIsJsonWorks() {
+    void isJsonWorks() {
         when(httpServletRequest.getContentType()).thenReturn(ContentTypes.APPLICATION_JSON);
 
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         assertTrue(context.isRequestJson());
     }
@@ -805,77 +594,23 @@ public class NinjaServletContextTest {
      * Test is isXml
      */
     @Test
-    public void testIsXmlWorks() {
+    void isXmlWorks() {
         when(httpServletRequest.getContentType()).thenReturn(ContentTypes.APPLICATION_XML);
 
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         assertTrue(context.isRequestXml());
     }
 
-    /**
-     * This is the default mode.
-     *
-     * We get a Content-Type: application/json and want to parse the incoming json.
-     */
-    @Test
-    public void testParseBodyXmlWorks() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "application/UNKNOWN")
+    void parseBodyReturnsNullForAnUnknownContentType(String contentType) {
+        when(httpServletRequest.getContentType()).thenReturn(contentType);
+        initContext();
 
-
-        when(httpServletRequest.getContentType()).thenReturn("application/xml");
-
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        when(bodyParserEngineManager.getBodyParserEngineForContentType("application/xml")).thenReturn(bodyParserEngine);
-        when(bodyParserEngine.invoke(context, Dummy.class)).thenReturn(new Dummy());
-
-        Object o = context.parseBody(Dummy.class);
-
-        verify(bodyParserEngineManager).getBodyParserEngineForContentType("application/xml");
-        assertTrue(o instanceof Dummy);
-
-
+        assertNull(context.parseBody(Dummy.class));
     }
-
-    /**
-     * The request does not have the Content-Type set => we get a null response.
-     */
-    @Test
-    public void testParseBodyWithUnkownContentTypeWorks() {
-
-        when(httpServletRequest.getContentType()).thenReturn(null);
-
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-
-        Object o = context.parseBody(Dummy.class);
-
-
-        assertNull(o);
-
-    }
-
-    /**
-     * We get an conetnt type that does not match any registered parsers.
-     * This must also return null safely.
-     */
-    @Test
-    public void testParseBodyWithUnknownRequestContentTypeWorks() {
-
-        when(httpServletRequest.getContentType()).thenReturn("application/UNKNOWN");
-
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
-
-        Object o = context.parseBody(Dummy.class);
-
-        assertNull(o);
-
-    }
-
 
     // Dummy class used for parseBody tests.
     class Dummy {
@@ -887,19 +622,19 @@ public class NinjaServletContextTest {
      * Make sure the correct character encoding is set after init.
      */
     @Test
-    public void testInitEnforcingOfCorrectEncoding() throws Exception {
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    void initEnforcingOfCorrectEncoding() throws Exception {
+        initContext();
 
         //this proofs that the encoding has been set:
         verify(httpServletRequest).setCharacterEncoding(NinjaConstant.UTF_8);
     }
 
     @Test
-    public void testInitEnforcingOfEncodingWhenCharsetIsNotTheLastParameter() throws Exception {
-        when(httpServletRequest.getHeader("Content-Type"))
+    void initEnforcingOfEncodingWhenCharsetIsNotTheLastParameter() throws Exception {
+        lenient().when(httpServletRequest.getHeader("Content-Type"))
                 .thenReturn("multipart/form-data; charset=ISO-8859-1; boundary=httpclient_boundary_312a6424");
 
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         verify(httpServletRequest).setCharacterEncoding("ISO-8859-1");
     }
@@ -909,15 +644,12 @@ public class NinjaServletContextTest {
      * reader is returned.
      */
     @Test
-    public void testGetReaderEnforcingOfCorrectEncoding() throws Exception {
-
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    void getReaderEnforcingOfCorrectEncoding() throws Exception {
+        initContext();
 
         context.getReader();
       //this proofs that the encoding has been set:
         verify(httpServletRequest).setCharacterEncoding(anyString());
-
-
     }
 
     /**
@@ -925,15 +657,12 @@ public class NinjaServletContextTest {
      * inputStream is returned.
      */
     @Test
-    public void testGetInputStreamEnforcingOfCorrectEncoding() throws Exception {
-
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    void getInputStreamEnforcingOfCorrectEncoding() throws Exception {
+        initContext();
 
         context.getInputStream();
         //this proofs that the encoding has been set:
         verify(httpServletRequest).setCharacterEncoding(anyString());
-
-
     }
 
     /**
@@ -941,40 +670,37 @@ public class NinjaServletContextTest {
      * This must also return null safely.
      */
     @Test
-    public void testGetServletContext() {
-
-        //init the context from a (mocked) servlet
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+    void getServletContext() {
+        initContext();
 
         Object o = context.getServletContext();
 
         assertNotNull(o);
         assertEquals(servletContext, o);
-
     }
 
     @Test
-    public void testGetScheme() {
+    void getScheme() {
         final String scheme = "http";
         when(httpServletRequest.getScheme()).thenReturn(scheme);
 
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
-        assertEquals(scheme, httpServletRequest.getScheme());
+        assertEquals(scheme, context.getScheme());
     }
 
     @Test
-    public void testIsMultipart() {
+    void isMultipart() {
         when(httpServletRequest.getContentType()).thenReturn("multipart/form-data");
         when(httpServletRequest.getMethod()).thenReturn("POST");
 
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
-        assertEquals(true, context.isMultipart());
+        assertTrue(context.isMultipart());
     }
 
     @Test
-    public void testGetUTF8ParameterInMultipart() throws Exception {
+    void getUTF8ParameterInMultipart() throws Exception {
         String body = "------Ninja\r\n"
                 + "Content-Disposition: form-data; name=\"utf8\"\r\n"
                 + "\r\n"
@@ -988,13 +714,13 @@ public class NinjaServletContextTest {
 
         when(httpServletRequest.getInputStream()).thenReturn(sis);
 
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         assertEquals("✓", context.getParameter("utf8"));
     }
 
     @Test
-    public void testGetWindows1250ParameterInMultipart() throws Exception {
+    void getWindows1250ParameterInMultipart() throws Exception {
         String body = "------Ninja\r\n"
                 + "content-disposition: form-data; name=\"field1\"\r\n"
                 + "content-type: text/plain; charset=windows-1250\r\n"
@@ -1010,14 +736,14 @@ public class NinjaServletContextTest {
 
         when(httpServletRequest.getInputStream()).thenReturn(sis);
 
-        context.init(servletContext, httpServletRequest, httpServletResponse);
+        initContext();
 
         assertEquals("Joe owes €100.", context.getParameter("field1"));
     }
 
     private void stubUploadLimits() {
-        when(ninjaProperties.get(NinjaConstant.UPLOADS_MAX_FILE_SIZE)).thenReturn("1024");
-        when(ninjaProperties.get(NinjaConstant.UPLOADS_MAX_TOTAL_SIZE)).thenReturn("1024");
+        lenient().when(ninjaProperties.get(NinjaConstant.UPLOADS_MAX_FILE_SIZE)).thenReturn("1024");
+        lenient().when(ninjaProperties.get(NinjaConstant.UPLOADS_MAX_TOTAL_SIZE)).thenReturn("1024");
     }
 
     private ServletInputStream createHttpServletRequestInputStream(byte[] bytes) throws UnsupportedEncodingException {

@@ -16,55 +16,39 @@
 
 package ninja.jpa;
 
-import static org.junit.Assert.assertEquals;
-import static org.mockito.Mockito.verify;
-
-import java.lang.reflect.Method;
-
+import com.google.inject.persist.PersistService;
 import ninja.lifecycle.Dispose;
 import ninja.lifecycle.Start;
-
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.google.inject.persist.PersistService;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.verify;
 
-@RunWith(MockitoJUnitRunner.class)
-public class JpaInitializerTest {
-
+@ExtendWith(MockitoExtension.class)
+class JpaInitializerTest {
     @Mock
     PersistService persistService;
-    
+
+    @InjectMocks
+    JpaInitializer jpaInitializer;
+
     @Test
-    public void testStart() throws Exception {
-        
-        JpaInitializer jpaInitializer = new JpaInitializer(persistService);
+    void startsThePersistServiceOnStart() throws NoSuchMethodException {
         jpaInitializer.start();
-        
+
         verify(persistService).start();
-        
-        // we also verify that the annotation is ok
-        Method method = JpaInitializer.class.getMethod("start");
-        Start start = method.getAnnotation(Start.class);
-    
-        assertEquals(10, start.order());
-    }
-    
-    @Test
-    public void testStop() throws Exception {
-        
-        JpaInitializer jpaInitializer = new JpaInitializer(persistService);
-        jpaInitializer.stop();
-        
-        verify(persistService).stop();
-        
-        // we also verify that the annotation is ok
-        Method method = JpaInitializer.class.getMethod("stop");
-        Dispose dispose = method.getAnnotation(Dispose.class);
-    
-        assertEquals(10, dispose.order());
+        assertEquals(10, JpaInitializer.class.getMethod("start").getAnnotation(Start.class).order());
     }
 
+    @Test
+    void stopsThePersistServiceOnDispose() throws NoSuchMethodException {
+        jpaInitializer.stop();
+
+        verify(persistService).stop();
+        assertEquals(10, JpaInitializer.class.getMethod("stop").getAnnotation(Dispose.class).order());
+    }
 }

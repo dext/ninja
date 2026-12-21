@@ -16,51 +16,27 @@
 
 package controllers;
 
-import static org.junit.Assert.assertTrue;
-
 import java.io.File;
-import java.util.Map;
-
 import ninja.NinjaTest;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 
-import com.google.common.collect.Maps;
+class UploadControllerTest extends NinjaTest {
+    @Test
+    void uploadFormIsRendered() {
+        String result = ninjaTestBrowser.makeRequest(getServerAddress() + "upload");
 
-public class UploadControllerTest extends NinjaTest {
-	
-	@Test
-	public void testHtmlEscapingInTeamplateWorks() {
-		
-		// Some empty headers for now...
-		Map<String, String> headers = Maps.newHashMap();
-		
-		// /redirect will send a location: redirect in the headers
-		
-		String result = ninjaTestBrowser
-				.makeRequest(getServerAddress() + "upload", headers);
+        assertThat(result, containsString("Please specify file to upload:"));
+    }
 
-		// If the redirect has worked we must see the following text
-		// from the index screen:
-		assertTrue(result.contains(
-				"Please specify file to upload:"));
+    @Test
+    void uploadedFileIsDisplayed() {
+        File file = new File("src/test/resources/test_for_upload.txt");
 
-	}
-	
-	@Test
-	public void testThatUploadWorks() {
-		
-		File file = new File("src/test/resources/test_for_upload.txt");
-		
-		// Let's upload a simple txt file...
-		String result = ninjaTestBrowser
-				.uploadFile(getServerAddress() + "uploadFinish", "file", file);
+        String result = ninjaTestBrowser.uploadFile(getServerAddress() + "uploadFinish", "file", file);
 
-		// The upload simply displays back the file we uploaded.
-		// Let's see if that has worked...
-		assertTrue(result.contains(
-				"test_for_upload.txt"));
-
-	}
-	
+        assertThat(result, containsString("test_for_upload.txt"));
+    }
 }

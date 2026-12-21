@@ -16,23 +16,25 @@
 
 package ninja;
 
-import ninja.utils.NinjaMode;
 import ninja.utils.NinjaTestServer;
-import org.junit.ClassRule;
-import org.junit.rules.ExternalResource;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Uses a single <code>NinjaTestServer</code> per junit test class.  The server
- * is started a single time when the class loads and used across all tests.
+ * is started a single time before the tests of the class and used across all
+ * of them, including the ones in <code>&#064;Nested</code> classes.
  * If you're unit tests do not rely on a fresh server then this approach will
  * dramatically increase the speed of your unit tests -- by not starting up
  * and shutting down a ninja test server for each unit test.
+ * <p>
+ * Classes that extend this class must not run in parallel; use the <code>NinjaTestServer</code> parameter of
+ * {@link NinjaServerExtension} for that.
  * 
  * <code>
- * public class MyControllerTest extends RecycledNinjaServerTester {
+ * class MyControllerTest extends RecycledNinjaServerTester {
  * 
  *     @Test
- *     public void usersIndex() {
+ *     void usersIndex() {
  *         String url = withBaseUrl("/users");
  *         // do rest of test...
  *     }
@@ -41,28 +43,14 @@ import org.junit.rules.ExternalResource;
  * </code>
  * 
  * @see FreshNinjaServerTester
+ * @see NinjaServerExtension
  */
+@ExtendWith(NinjaServerExtension.class)
 public class RecycledNinjaServerTester extends BaseNinjaServerTester {
-    
-    static private NinjaTestServer ninjaTestServer;
-    
-    @ClassRule
-    static public ExternalResource ninjaTestServerResource = new ExternalResource() {
-        @Override
-        protected void before() throws Throwable {
-            ninjaTestServer = NinjaTestServer.builder().ninjaMode(NinjaMode.test).build();
-        }
-
-        @Override
-        protected void after() {
-            ninjaTestServer.shutdown();
-            ninjaTestServer = null;
-        }
-    };
 
     @Override
     public NinjaTestServer getNinjaTestServer() {
-        return ninjaTestServer;
+        return NinjaServerExtension.currentServer();
     }
-    
+
 }

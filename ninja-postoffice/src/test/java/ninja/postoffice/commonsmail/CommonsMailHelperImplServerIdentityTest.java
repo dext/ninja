@@ -16,31 +16,31 @@
 
 package ninja.postoffice.commonsmail;
 
-import static org.hamcrest.CoreMatchers.containsString;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
-
 import javax.net.ssl.SSLContext;
-
 import ninja.postoffice.Mail;
 import ninja.postoffice.PostofficeConstant;
 import ninja.postoffice.common.MailImplTestHelper;
 import ninja.utils.NinjaMode;
 import ninja.utils.NinjaPropertiesImpl;
-
 import org.apache.commons.mail.EmailException;
 import org.apache.commons.mail.MultiPartEmail;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import static org.hamcrest.CoreMatchers.containsString;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The client trusts the server certificate in every test here, the way it trusts any certificate
  * from a public CA. Only the name on the certificate decides whether the mail may go out.
  */
-public class CommonsMailHelperImplServerIdentityTest {
+class CommonsMailHelperImplServerIdentityTest {
     private static final String ATTACKER_KEYSTORE = "attacker-example.p12";
     private static final String LOCALHOST_KEYSTORE = "localhost.p12";
 
@@ -48,55 +48,35 @@ public class CommonsMailHelperImplServerIdentityTest {
 
     private SSLContext originalDefaultContext;
 
-    @Before
-    public void rememberDefaultSslContext() throws Exception {
+    @BeforeEach
+    void rememberDefaultSslContext() throws Exception {
         originalDefaultContext = SSLContext.getDefault();
     }
 
-    @After
-    public void restoreDefaultSslContext() {
+    @AfterEach
+    void restoreDefaultSslContext() {
         SSLContext.setDefault(originalDefaultContext);
     }
 
-    @Test
-    public void implicitTlsRejectsCertificateForAnotherHost() throws Exception {
-        try (TlsSmtpServer server = startServerTrustedByClient(ATTACKER_KEYSTORE, TlsSmtpServer.Mode.IMPLICIT_TLS)) {
-            MultiPartEmail email = emailTo(server, true, false, false);
+    @ParameterizedTest(name = "{0}: ssl {1}, startTls {2}, startTlsRequired {3}")
+    @CsvSource({"IMPLICIT_TLS, true, false, false", "STARTTLS, false, true, true", "STARTTLS, false, false, true"})
+    void rejectsACertificateForAnotherHost(TlsSmtpServer.Mode mode, boolean ssl, boolean startTls, boolean startTlsRequired)
+            throws Exception {
+        try (TlsSmtpServer server = startServerTrustedByClient(ATTACKER_KEYSTORE, mode)) {
+            MultiPartEmail email = emailTo(server, ssl, startTls, startTlsRequired);
 
             assertIdentityRejected(assertThrows(EmailException.class, email::send));
-            assertFalse("credentials were sent to a server with a certificate for another host",
-                    server.authReceived());
+            assertFalse(server.authReceived(), "credentials were sent to a server with a certificate for another host");
             assertFalse(server.messageReceived());
         }
     }
 
-    @Test
-    public void startTlsRejectsCertificateForAnotherHost() throws Exception {
-        try (TlsSmtpServer server = startServerTrustedByClient(ATTACKER_KEYSTORE, TlsSmtpServer.Mode.STARTTLS)) {
-            MultiPartEmail email = emailTo(server, false, true, true);
-
-            assertIdentityRejected(assertThrows(EmailException.class, email::send));
-            assertFalse("credentials were sent to a server with a certificate for another host",
-                    server.authReceived());
-            assertFalse(server.messageReceived());
-        }
-    }
-
-    @Test
-    public void startTlsRequiredAloneRejectsCertificateForAnotherHost() throws Exception {
-        try (TlsSmtpServer server = startServerTrustedByClient(ATTACKER_KEYSTORE, TlsSmtpServer.Mode.STARTTLS)) {
-            MultiPartEmail email = emailTo(server, false, false, true);
-
-            assertIdentityRejected(assertThrows(EmailException.class, email::send));
-            assertFalse("credentials were sent to a server with a certificate for another host",
-                    server.authReceived());
-        }
-    }
-
-    @Test
-    public void implicitTlsAcceptsCertificateForConfiguredHost() throws Exception {
-        try (TlsSmtpServer server = startServerTrustedByClient(LOCALHOST_KEYSTORE, TlsSmtpServer.Mode.IMPLICIT_TLS)) {
-            emailTo(server, true, false, false).send();
+    @ParameterizedTest(name = "{0}: ssl {1}, startTls {2}, startTlsRequired {3}")
+    @CsvSource({"IMPLICIT_TLS, true, false, false", "STARTTLS, false, true, true"})
+    void acceptsACertificateForTheConfiguredHost(TlsSmtpServer.Mode mode, boolean ssl, boolean startTls,
+            boolean startTlsRequired) throws Exception {
+        try (TlsSmtpServer server = startServerTrustedByClient(LOCALHOST_KEYSTORE, mode)) {
+            emailTo(server, ssl, startTls, startTlsRequired).send();
 
             assertTrue(server.authReceived());
             assertTrue(server.messageReceived());
@@ -104,17 +84,7 @@ public class CommonsMailHelperImplServerIdentityTest {
     }
 
     @Test
-    public void startTlsAcceptsCertificateForConfiguredHost() throws Exception {
-        try (TlsSmtpServer server = startServerTrustedByClient(LOCALHOST_KEYSTORE, TlsSmtpServer.Mode.STARTTLS)) {
-            emailTo(server, false, true, true).send();
-
-            assertTrue(server.authReceived());
-            assertTrue(server.messageReceived());
-        }
-    }
-
-    @Test
-    public void postofficeRejectsCertificateForAnotherHostByDefault() throws Exception {
+    void postofficeRejectsCertificateForAnotherHostByDefault() throws Exception {
         try (TlsSmtpServer server = startServerTrustedByClient(ATTACKER_KEYSTORE, TlsSmtpServer.Mode.STARTTLS)) {
             PostofficeCommonsmailImpl postoffice = postofficeFor(server, null);
 
@@ -125,7 +95,7 @@ public class CommonsMailHelperImplServerIdentityTest {
     }
 
     @Test
-    public void postofficeSkipsIdentityCheckWhenConfigured() throws Exception {
+    void postofficeSkipsIdentityCheckWhenConfigured() throws Exception {
         try (TlsSmtpServer server = startServerTrustedByClient(ATTACKER_KEYSTORE, TlsSmtpServer.Mode.STARTTLS)) {
             postofficeFor(server, "false").send(MailImplTestHelper.getMailImplWithDemoContent());
 
@@ -173,5 +143,4 @@ public class CommonsMailHelperImplServerIdentityTest {
         email.setSocketTimeout(5000);
         return email;
     }
-
 }

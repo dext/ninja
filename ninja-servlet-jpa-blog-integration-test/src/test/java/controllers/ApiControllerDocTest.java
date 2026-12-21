@@ -24,7 +24,7 @@ import models.ArticleDto;
 import models.ArticlesDto;
 import ninja.NinjaApiDocTest;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import com.google.common.collect.Maps;
 import com.google.gson.Gson;
@@ -36,25 +36,23 @@ import com.google.gson.JsonParseException;
 
 import de.devbliss.apitester.ApiResponse;
 
-public class ApiControllerDocTest extends NinjaApiDocTest {
-    
-    String GET_ARTICLES_URL = "/api/{username}/articles.json";
-    String POST_ARTICLE_URL = "/api/{username}/article.json";
-    String LOGIN_URL = "/login";
-    
-    String USER = "bob@gmail.com";
+class ApiControllerDocTest extends NinjaApiDocTest {
+    private static final String GET_ARTICLES_URL = "/api/{username}/articles.json";
+    private static final String POST_ARTICLE_URL = "/api/{username}/article.json";
+    private static final String LOGIN_URL = "/login";
+
+    private static final String USER = "bob@gmail.com";
 
     @Test
-    public void testGetAndPostArticleViaJson() throws Exception {
-
+    void getAndPostArticleViaJson() throws Exception {
         // /////////////////////////////////////////////////////////////////////
         // Test initial data:
         // /////////////////////////////////////////////////////////////////////
-        
+
         sayNextSection("Retrieving articles for a user (Json)");
-        
+
         say("Retrieving all articles of a user is a GET request to " + GET_ARTICLES_URL);
-        
+
         ApiResponse apiResponse = makeGetRequest(buildUri(GET_ARTICLES_URL.replace("{username}", "bob@gmail.com")));
 
         ArticlesDto articlesDto = getGsonWithLongToDateParsing().fromJson(apiResponse.payload, ArticlesDto.class);
@@ -65,17 +63,17 @@ public class ApiControllerDocTest extends NinjaApiDocTest {
         // Post new article:
         // /////////////////////////////////////////////////////////////////////
         sayNextSection("Posting new article (Json)");
-        
+
         say("Posting a new article is a post request to " + POST_ARTICLE_URL);
         say("Please note that you have to be authenticated in order to be allowed to post.");
-        
+
         ArticleDto articleDto = new ArticleDto();
         articleDto.content = "<p>content</p><script>alert(1);</script>";
         articleDto.title = "<h1>new title</h1><script>alert(1);</script>";
 
         apiResponse = makePostRequest(buildUri(POST_ARTICLE_URL.replace("{username}", USER)), articleDto);
         assertEqualsAndSay(403, apiResponse.httpStatus, "You have to be authenticated in order to post articles");
-        
+
         doLogin();
 
         say("Now we are authenticated and expect the post to succeed...");
@@ -85,19 +83,17 @@ public class ApiControllerDocTest extends NinjaApiDocTest {
         // /////////////////////////////////////////////////////////////////////
         // Fetch articles again => assert we got a new one ...
         // /////////////////////////////////////////////////////////////////////
-        
+
         say("If we now fetch the articles again we are getting a new article (the one we have posted successfully");
         apiResponse = makeGetRequest(buildUri(GET_ARTICLES_URL.replace("{username}", "bob@gmail.com")));
 
         articlesDto = getGsonWithLongToDateParsing().fromJson(apiResponse.payload, ArticlesDto.class);
         // one new result:
         assertEqualsAndSay(4, articlesDto.articles.size(), "We are now getting 4 articles.");
-        
-        assertEqualsAndSay("<p>content</p>", articlesDto.articles.get(3).content,  "Content is sanitized.");   
 
+        assertEqualsAndSay("<p>content</p>", articlesDto.articles.get(3).content, "Content is sanitized.");
     }
 
-   
     private Gson getGsonWithLongToDateParsing() {
         // Creates the json object which will manage the information received
         GsonBuilder builder = new GsonBuilder();
@@ -111,27 +107,22 @@ public class ApiControllerDocTest extends NinjaApiDocTest {
                 return new Date(json.getAsJsonPrimitive().getAsLong());
             }
         });
-        Gson gson = builder.create();
-
-        return gson;
+        return builder.create();
     }
 
     private void doLogin() throws Exception {
-
         say("To authenticate we send our credentials to " + LOGIN_URL);
         say("We are then issued a cookie from the server that authenticates us in further requests");
 
         Map<String, String> formParameters = Maps.newHashMap();
         formParameters.put("username", "bob@gmail.com");
         formParameters.put("password", "secret");
-        
-        makePostRequest(buildUri(LOGIN_URL, formParameters));
 
+        makePostRequest(buildUri(LOGIN_URL, formParameters));
     }
 
     @Override
     public String getFileName() {
         return this.getClass().getSimpleName();
     }
-
 }

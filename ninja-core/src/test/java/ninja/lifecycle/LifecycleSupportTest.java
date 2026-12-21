@@ -16,39 +16,36 @@
 
 package ninja.lifecycle;
 
-import static org.hamcrest.core.IsEqual.equalTo;
-import static org.junit.Assert.assertThat;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-
-import org.junit.Before;
-import org.junit.Test;
-
 import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.google.inject.Module;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-public class LifecycleSupportTest {
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.core.IsEqual.equalTo;
 
-    @Before
-    public final void setUp() {
+class LifecycleSupportTest {
+    @BeforeEach
+    void setUp() {
         MockSingletonService.started = 0;
         MockService.started = 0;
     }
 
     @Test
-    public void serviceShouldNotBeStartedBeforeLifecycleServiceIsStarted() {
+    void serviceShouldNotBeStartedBeforeLifecycleServiceIsStarted() {
         createInjector().getInstance(MockService.class);
         assertThat(MockService.started, equalTo(0));
     }
 
     @Test
-    public void serviceShouldBeStartedWhenLifecycleServiceIsStarted() {
+    void serviceShouldBeStartedWhenLifecycleServiceIsStarted() {
         Injector injector = createInjector();
         injector.getInstance(MockService.class);
         start(injector);
@@ -56,7 +53,7 @@ public class LifecycleSupportTest {
     }
 
     @Test
-    public void serviceShouldBeStartedIfAccessedAfterLifecycleServiceIsStarted() {
+    void serviceShouldBeStartedIfAccessedAfterLifecycleServiceIsStarted() {
         Injector injector = createInjector();
         start(injector);
         injector.getInstance(MockService.class);
@@ -64,7 +61,7 @@ public class LifecycleSupportTest {
     }
 
     @Test
-    public void serviceShouldBeStartedIfExplicitlyBoundAndSingleton() {
+    void serviceShouldBeStartedIfExplicitlyBoundAndSingleton() {
         Injector injector = createInjector(new AbstractModule() {
             @Override
             protected void configure() {
@@ -76,7 +73,7 @@ public class LifecycleSupportTest {
     }
 
     @Test
-    public void serviceShouldBeStartedIfExplicitlyBoundAsSingleton() {
+    void serviceShouldBeStartedIfExplicitlyBoundAsSingleton() {
         Injector injector = createInjector(new AbstractModule() {
             @Override
             protected void configure() {
@@ -88,7 +85,7 @@ public class LifecycleSupportTest {
     }
 
     @Test
-    public void serviceShouldNotBeStartedIfExplicitlyBoundAndNotSingleton() {
+    void serviceShouldNotBeStartedIfExplicitlyBoundAndNotSingleton() {
         Injector injector = createInjector(new AbstractModule() {
             @Override
             protected void configure() {
@@ -100,7 +97,7 @@ public class LifecycleSupportTest {
     }
 
     @Test
-    public void singletonServiceShouldNotBeStartedTwice() {
+    void singletonServiceShouldNotBeStartedTwice() {
         Injector injector = createInjector();
         injector.getInstance(MockSingletonService.class);
         injector.getInstance(MockSingletonService.class);
@@ -109,7 +106,7 @@ public class LifecycleSupportTest {
     }
 
     @Test
-    public void nonSingletonServicesShouldBeInstantiatedForEachInstance() {
+    void nonSingletonServicesShouldBeInstantiatedForEachInstance() {
         Injector injector = createInjector();
         injector.getInstance(MockService.class);
         injector.getInstance(MockService.class);
@@ -118,7 +115,7 @@ public class LifecycleSupportTest {
     }
 
     @Test
-    public void disposablesShouldBeDisposedOf() {
+    void disposablesShouldBeDisposedOf() {
         Injector injector = createInjector();
         injector.getInstance(MockService.class);
         start(injector);
@@ -127,7 +124,7 @@ public class LifecycleSupportTest {
     }
 
     @Test
-    public void providedSingletonStartableShouldBeStarted() {
+    void providedSingletonStartableShouldBeStarted() {
         Injector injector = createInjector(new AbstractModule() {
             @Override
             protected void configure() {
@@ -143,7 +140,7 @@ public class LifecycleSupportTest {
     }
 
     @Test
-    public void providedSingletonDisposableShouldBeDisposed() {
+    void providedSingletonDisposableShouldBeDisposed() {
         Injector injector = createInjector(new AbstractModule() {
             @Override
             protected void configure() {
@@ -160,7 +157,7 @@ public class LifecycleSupportTest {
     }
 
     private Injector createInjector(Module... modules) {
-        List<Module> ms = new ArrayList<Module>(Arrays.asList(modules));
+        List<Module> ms = new ArrayList<>(Arrays.asList(modules));
         ms.add(LifecycleSupport.getModule());
         return Guice.createInjector(ms);
     }
@@ -199,5 +196,4 @@ public class LifecycleSupportTest {
             disposed++;
         }
     }
-
 }

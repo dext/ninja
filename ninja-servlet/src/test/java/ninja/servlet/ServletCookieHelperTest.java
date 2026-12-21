@@ -16,18 +16,23 @@
 
 package ninja.servlet;
 
-import static org.junit.Assert.assertEquals;
-
+import java.util.stream.Stream;
 import ninja.Cookie;
+import org.junit.jupiter.api.Named;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Named.named;
 
-public class ServletCookieHelperTest {
+class ServletCookieHelperTest {
     // 2026-12-05T10:00:00Z
     private static final long NOW = 1796464800000L;
 
     @Test
-    public void setCookieHeaderCarriesEveryAttribute() {
+    void setCookieHeaderCarriesEveryAttribute() {
         Cookie cookie = Cookie.builder("NINJA_SESSION", "abc-___TS=1&user=a%40b+c/d")
                 .setComment("dropped")
                 .setDomain(".example.com")
@@ -44,7 +49,7 @@ public class ServletCookieHelperTest {
     }
 
     @Test
-    public void deletedCookieExpiresAtEpoch() {
+    void deletedCookieExpiresAtEpoch() {
         Cookie cookie = Cookie.builder("NINJA_SESSION", "").setMaxAge(0).setSameSite(Cookie.SameSite.LAX).build();
 
         assertEquals("NINJA_SESSION=; Path=/; Expires=Thu, 01-Jan-1970 00:00:00 GMT; Max-Age=0; SameSite=Lax",
@@ -52,52 +57,34 @@ public class ServletCookieHelperTest {
     }
 
     @Test
-    public void browserSessionCookieHasNoExpiry() {
+    void browserSessionCookieHasNoExpiry() {
         Cookie cookie = Cookie.builder("NINJA_SESSION", "v").setSameSite(Cookie.SameSite.NONE).setSecure(true).build();
 
         assertEquals("NINJA_SESSION=v; Path=/; Secure; SameSite=None",
                 ServletCookieHelper.toSetCookieHeader(cookie, NOW));
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void headerInjectionInValueIsRejected() {
-        Cookie cookie = Cookie.builder("c", "v\r\nSet-Cookie: evil=1").setSameSite(Cookie.SameSite.LAX).build();
+    @ParameterizedTest
+    @MethodSource
+    void injectionIsRejected(Cookie.Builder builder) {
+        Cookie cookie = builder.setSameSite(Cookie.SameSite.LAX).build();
 
-        ServletCookieHelper.toSetCookieHeader(cookie, NOW);
+        assertThrows(IllegalArgumentException.class, () -> ServletCookieHelper.toSetCookieHeader(cookie, NOW));
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void attributeInjectionInValueIsRejected() {
-        Cookie cookie = Cookie.builder("c", "v; SameSite=None").setSameSite(Cookie.SameSite.LAX).build();
-
-        ServletCookieHelper.toSetCookieHeader(cookie, NOW);
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void separatorInNameIsRejected() {
-        Cookie cookie = Cookie.builder("a=b", "v").setSameSite(Cookie.SameSite.LAX).build();
-
-        ServletCookieHelper.toSetCookieHeader(cookie, NOW);
+    static Stream<Named<Cookie.Builder>> injectionIsRejected() {
+        return Stream.of(
+                named("header in the value", Cookie.builder("c", "v\r\nSet-Cookie: evil=1")),
+                named("attribute in the value", Cookie.builder("c", "v; SameSite=None")),
+                named("separator in the name", Cookie.builder("a=b", "v")),
+                named("header in the domain", Cookie.builder("c", "v").setDomain("a.com\r\nX: y")),
+                named("attribute in the path", Cookie.builder("c", "v").setPath("/; Domain=evil.com")));
     }
 
     @Test
-    public void emptyPathAndDomainAreLeftOut() {
+    void emptyPathAndDomainAreLeftOut() {
         Cookie cookie = Cookie.builder("c", "v").setPath("").setDomain("").setSameSite(Cookie.SameSite.LAX).build();
 
         assertEquals("c=v; SameSite=Lax", ServletCookieHelper.toSetCookieHeader(cookie, NOW));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void attributeInjectionInDomainIsRejected() {
-        Cookie cookie = Cookie.builder("c", "v").setDomain("a.com\r\nX: y").setSameSite(Cookie.SameSite.LAX).build();
-
-        ServletCookieHelper.toSetCookieHeader(cookie, NOW);
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void attributeInjectionInPathIsRejected() {
-        Cookie cookie = Cookie.builder("c", "v").setPath("/; Domain=evil.com").setSameSite(Cookie.SameSite.LAX).build();
-
-        ServletCookieHelper.toSetCookieHeader(cookie, NOW);
     }
 }

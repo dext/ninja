@@ -18,217 +18,79 @@ package ninja.bodyparser;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
-import ninja.Context;
-import ninja.exceptions.BadRequestException;
-import org.hamcrest.CoreMatchers;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
-
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Calendar;
-import java.util.TimeZone;
+import ninja.Context;
+import ninja.exceptions.BadRequestException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for the Xml body parser.
  *
  * @author Thibault Meyer
  */
-@RunWith(MockitoJUnitRunner.class)
-public class BodyParserEngineXmlTest {
+@ExtendWith(MockitoExtension.class)
+class BodyParserEngineXmlTest {
+    private static final String ALL_FIELDS =
+            "<firstName>John</firstName><lastName>Do</lastName><birthYear>1664</birthYear><lastSeen>2015-03-15 15:45:00</lastSeen>";
 
-    private static final String DATA_FIRSTNAME = "John";
-    private static final String DATA_LASTNAME = "Do";
-    private static final Integer DATA_BIRTHYEAR = 1664;
-    private static final String DATA_LASTSEEN = "2015-03-15 15:45:00";
-    private static final String PARSER_DATEFORMAT = "yyyy-MM-dd hh:mm:ss";
-    private static final String PARSER_DATETZ = "GMT";
+    private final BodyParserEngineXml engine = new BodyParserEngineXml(new XmlMapper());
 
     @Mock
     private Context context;
 
     @Test
-    public void testValidXmlBody() {
-        final String xmlDocument = String.format("<form><firstName>%s</firstName><lastName>%s</lastName><birthYear>%d</birthYear><lastSeen>%s</lastSeen></form>",
-                BodyParserEngineXmlTest.DATA_FIRSTNAME,
-                BodyParserEngineXmlTest.DATA_LASTNAME,
-                BodyParserEngineXmlTest.DATA_BIRTHYEAR,
-                BodyParserEngineXmlTest.DATA_LASTSEEN);
-        final InputStream is = new ByteArrayInputStream(xmlDocument.getBytes());
-        final XmlMapper xmlObjMapper = new XmlMapper();
-        final BodyParserEngineXml bodyParserEngineXml = new BodyParserEngineXml(xmlObjMapper);
-        SimpleTestForm testForm = null;
+    void readsAValidBody() throws IOException {
+        SimpleTestForm form = parse("<form>" + ALL_FIELDS + "</form>");
 
-        try {
-            Mockito.when(context.getInputStream()).thenReturn(is);
-        } catch (IOException ignore) {
-        }
-        try {
-            testForm = bodyParserEngineXml.invoke(context, SimpleTestForm.class);
-        } catch (BadRequestException ignore) {
-        } finally {
-            try {
-                is.close();
-            } catch (IOException ignore) {
-            }
-        }
-
-        final Calendar cal = Calendar.getInstance();
-        final SimpleDateFormat dateFormat = new SimpleDateFormat(BodyParserEngineXmlTest.PARSER_DATEFORMAT);
-        dateFormat.setTimeZone(TimeZone.getTimeZone(BodyParserEngineXmlTest.PARSER_DATETZ));
-        try {
-            cal.setTime(dateFormat.parse(BodyParserEngineXmlTest.DATA_LASTSEEN));
-        } catch (ParseException ignore) {
-        }
-        cal.setTimeZone(TimeZone.getTimeZone(BodyParserEngineXmlTest.PARSER_DATETZ));
-
-        assertTrue(testForm != null);
-        assertThat(testForm.firstName, equalTo(BodyParserEngineXmlTest.DATA_FIRSTNAME));
-        assertThat(testForm.lastName, equalTo(BodyParserEngineXmlTest.DATA_LASTNAME));
-        assertThat(testForm.birthYear, CoreMatchers.equalTo(BodyParserEngineXmlTest.DATA_BIRTHYEAR));
-        assertTrue(testForm.lastSeen != null);
-        assertTrue(testForm.lastSeen.compareTo(cal) == 0);
+        assertEquals("John", form.firstName);
+        assertEquals("Do", form.lastName);
+        assertEquals(1664, form.birthYear);
+        assertEquals(Instant.parse("2015-03-15T15:45:00Z"), form.lastSeen.toInstant());
     }
 
     @Test
-    public void testXmlBodyWithMissingVariables() {
-        final String xmlDocument = String.format("<form><firstName>%s</firstName><lastName>%s</lastName></form>",
-                BodyParserEngineXmlTest.DATA_FIRSTNAME,
-                BodyParserEngineXmlTest.DATA_LASTNAME);
-        final InputStream is = new ByteArrayInputStream(xmlDocument.getBytes());
-        final XmlMapper xmlObjMapper = new XmlMapper();
-        final BodyParserEngineXml bodyParserEngineXml = new BodyParserEngineXml(xmlObjMapper);
-        SimpleTestForm testForm = null;
+    void missingVariablesStayNull() throws IOException {
+        SimpleTestForm form = parse("<form><firstName>John</firstName><lastName>Do</lastName></form>");
 
-        try {
-            Mockito.when(context.getInputStream()).thenReturn(is);
-        } catch (IOException ignore) {
-        }
-        try {
-            testForm = bodyParserEngineXml.invoke(context, SimpleTestForm.class);
-        } catch (BadRequestException ignore) {
-        } finally {
-            try {
-                is.close();
-            } catch (IOException ignore) {
-            }
-        }
-
-        assertTrue(testForm != null);
-        assertThat(testForm.firstName, equalTo(BodyParserEngineXmlTest.DATA_FIRSTNAME));
-        assertThat(testForm.lastName, equalTo(BodyParserEngineXmlTest.DATA_LASTNAME));
-        assertTrue(testForm.birthYear == null);
-        assertTrue(testForm.lastSeen == null);
+        assertEquals("John", form.firstName);
+        assertEquals("Do", form.lastName);
+        assertNull(form.birthYear);
+        assertNull(form.lastSeen);
     }
 
-    @Test
-    public void testEmptyXmlBody() {
-        final String xmlDocument = "";
-        final InputStream is = new ByteArrayInputStream(xmlDocument.getBytes());
-        final XmlMapper xmlObjMapper = new XmlMapper();
-        final BodyParserEngineXml bodyParserEngineXml = new BodyParserEngineXml(xmlObjMapper);
-        boolean badRequestThrown = false;
-
-        try {
-            Mockito.when(context.getInputStream()).thenReturn(is);
-        } catch (IOException ignore) {
-        }
-        try {
-            bodyParserEngineXml.invoke(context, SimpleTestForm.class);
-        } catch (BadRequestException ignore) {
-            badRequestThrown = true;
-        } finally {
-            try {
-                is.close();
-            } catch (IOException ignore) {
-            }
-        }
-
-        assertTrue(badRequestThrown);
+    @ParameterizedTest
+    @EmptySource
+    @ValueSource(strings = {"<form>" + ALL_FIELDS + "</>", ALL_FIELDS})
+    void invalidBodyIsABadRequest(String xml) {
+        assertThrows(BadRequestException.class, () -> parse(xml));
     }
 
-    @Test
-    public void testInvalidXmlBadCloseBody() {
-        final String xmlDocument = String.format("<form><firstName>%s</firstName><lastName>%s</lastName><birthYear>%d</birthYear><lastSeen>%s</lastSeen></>",
-                BodyParserEngineXmlTest.DATA_FIRSTNAME,
-                BodyParserEngineXmlTest.DATA_LASTNAME,
-                BodyParserEngineXmlTest.DATA_BIRTHYEAR,
-                BodyParserEngineXmlTest.DATA_LASTSEEN);
-        final InputStream is = new ByteArrayInputStream(xmlDocument.getBytes());
-        final XmlMapper xmlObjMapper = new XmlMapper();
-        final BodyParserEngineXml bodyParserEngineXml = new BodyParserEngineXml(xmlObjMapper);
-        boolean badRequestThrown = false;
-
-        try {
-            Mockito.when(context.getInputStream()).thenReturn(is);
-        } catch (IOException ignore) {
-        }
-        try {
-            bodyParserEngineXml.invoke(context, SimpleTestForm.class);
-        } catch (BadRequestException ignore) {
-            badRequestThrown = true;
-        } finally {
-            try {
-                is.close();
-            } catch (IOException ignore) {
-            }
-        }
-
-        assertTrue(badRequestThrown);
+    private SimpleTestForm parse(String body) throws IOException {
+        when(context.getInputStream()).thenReturn(new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
+        return engine.invoke(context, SimpleTestForm.class);
     }
 
-    @Test
-    public void testInvalidXmlMissingRootBody() {
-        final String xmlDocument = String.format("<firstName>%s</firstName><lastName>%s</lastName><birthYear>%d</birthYear><lastSeen>%s</lastSeen>",
-                BodyParserEngineXmlTest.DATA_FIRSTNAME,
-                BodyParserEngineXmlTest.DATA_LASTNAME,
-                BodyParserEngineXmlTest.DATA_BIRTHYEAR,
-                BodyParserEngineXmlTest.DATA_LASTSEEN);
-        final InputStream is = new ByteArrayInputStream(xmlDocument.getBytes());
-        final XmlMapper xmlObjMapper = new XmlMapper();
-        final BodyParserEngineXml bodyParserEngineXml = new BodyParserEngineXml(xmlObjMapper);
-        boolean badRequestThrown = false;
-
-        try {
-            Mockito.when(context.getInputStream()).thenReturn(is);
-        } catch (IOException ignore) {
-        }
-        try {
-            bodyParserEngineXml.invoke(context, SimpleTestForm.class);
-        } catch (BadRequestException ignore) {
-            badRequestThrown = true;
-        } finally {
-            try {
-                is.close();
-            } catch (IOException ignore) {
-            }
-        }
-
-        assertTrue(badRequestThrown);
-    }
-
-    /**
-     * Simple form used during unit tests.
-     *
-     * @author Thibault Meyer
-     */
     private static final class SimpleTestForm {
-
         public String firstName;
         public String lastName;
         public Integer birthYear;
 
-        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = BodyParserEngineXmlTest.PARSER_DATEFORMAT, timezone = BodyParserEngineXmlTest.PARSER_DATETZ)
+        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd hh:mm:ss", timezone = "GMT")
         public Calendar lastSeen;
     }
 }

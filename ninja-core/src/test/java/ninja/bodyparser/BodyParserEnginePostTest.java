@@ -16,38 +16,19 @@
 
 package ninja.bodyparser;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
-
+import com.google.inject.AbstractModule;
+import com.google.inject.Guice;
+import com.google.inject.Injector;
+import com.google.inject.multibindings.Multibinder;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
 import javax.validation.constraints.NotNull;
-
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.SyntheticState;
 import net.bytebuddy.description.modifier.Visibility;
-import org.hamcrest.CoreMatchers;
-import org.joda.time.LocalDateTime;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
-
-import com.google.inject.AbstractModule;
-import com.google.inject.Guice;
-import com.google.inject.Injector;
-import com.google.inject.multibindings.Multibinder;
-
 import ninja.Context;
 import ninja.params.ControllerMethodInvokerTest.Dep;
 import ninja.params.ControllerMethodInvokerTest.NeedingInjectionParamParser;
@@ -62,114 +43,119 @@ import ninja.validation.IsInteger;
 import ninja.validation.IsUUID;
 import ninja.validation.Validation;
 import ninja.validation.ValidationImpl;
+import org.joda.time.LocalDateTime;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
 
 /**
  *
  * @author ra
  */
-@RunWith(MockitoJUnitRunner.class)
-public class BodyParserEnginePostTest {
-    
+@ExtendWith(MockitoExtension.class)
+class BodyParserEnginePostTest {
     @Mock
     private Context context;
 
     private Validation validation;
 
     private BodyParserEnginePost bodyParserEnginePost;
-    
-    @Before
-    public final void setUp() {
+
+    @BeforeEach
+    void setUp() {
         Injector injector = Guice.createInjector(new AbstractModule() {
             @Override
             protected void configure() {
                 bind(NinjaProperties.class).toInstance(NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build());
-                
+
                 Multibinder<ParamParser> parsersBinder = Multibinder.newSetBinder(binder(), ParamParser.class);
                 parsersBinder.addBinding().to(NeedingInjectionParamParser.class);
             }
         });
-        
+
         validation = new ValidationImpl();
-        Mockito.when(this.context.getValidation()).thenReturn(this.validation);
-        
+        // not read when the body has nothing to convert
+        lenient().when(context.getValidation()).thenReturn(validation);
+
         bodyParserEnginePost = injector.getInstance(BodyParserEnginePost.class);
     }
 
     @Test
-    public void testBodyParser() {
-
-        // some setup for this method:
+    void writesEveryFieldType() {
         String dateString = "2014-10-10";
         String dateTimeString = "2014-10-10T20:09:10";
 
         Map<String, String[]> map = new HashMap<>();
-        map.put("integerPrimitive", new String [] {"1000"});
-        map.put("integerObject", new String [] {"2000"});
-        map.put("longPrimitive", new String [] {"3000"});
-        map.put("longObject", new String [] {"4000"});
-        map.put("floatPrimitive", new String [] {"1.234"});
-        map.put("floatObject", new String [] {"2.345"});
-        map.put("doublePrimitive", new String [] {"3.456"});
-        map.put("doubleObject", new String [] {"4.567"});
-        map.put("string", new String [] {"aString"});
-        map.put("characterPrimitive", new String [] {"a"});
-        map.put("characterObject", new String [] {"b"});
-        map.put("date", new String[]{dateString});
-        map.put("timestamp", new String[]{dateTimeString});
-        map.put("somethingElseWhatShouldBeSkipped", new String [] {"somethingElseWhatShouldBeSkipped"});
+        map.put("integerPrimitive", new String[] {"1000"});
+        map.put("integerObject", new String[] {"2000"});
+        map.put("longPrimitive", new String[] {"3000"});
+        map.put("longObject", new String[] {"4000"});
+        map.put("floatPrimitive", new String[] {"1.234"});
+        map.put("floatObject", new String[] {"2.345"});
+        map.put("doublePrimitive", new String[] {"3.456"});
+        map.put("doubleObject", new String[] {"4.567"});
+        map.put("string", new String[] {"aString"});
+        map.put("characterPrimitive", new String[] {"a"});
+        map.put("characterObject", new String[] {"b"});
+        map.put("date", new String[] {dateString});
+        map.put("timestamp", new String[] {dateTimeString});
+        map.put("somethingElseWhatShouldBeSkipped", new String[] {"somethingElseWhatShouldBeSkipped"});
 
-        Mockito.when(context.getParameters()).thenReturn(map);
-        Mockito.when(context.getValidation()).thenReturn(validation);
+        when(context.getParameters()).thenReturn(map);
 
-        // do
         TestObject testObject = bodyParserEnginePost.invoke(context, TestObject.class);
-        
-        // and test:
-        assertThat(testObject.integerPrimitive, CoreMatchers.equalTo(1000));
-        assertThat(testObject.integerObject, CoreMatchers.equalTo(2000));
-        assertThat(testObject.longPrimitive, CoreMatchers.equalTo(3000L));
-        assertThat(testObject.longObject, CoreMatchers.equalTo(4000L));
-        assertThat(testObject.floatPrimitive, CoreMatchers.equalTo(1.234F));
-        assertThat(testObject.floatObject, CoreMatchers.equalTo(2.345F));
-        assertThat(testObject.doublePrimitive, CoreMatchers.equalTo(3.456D));
-        assertThat(testObject.doubleObject, CoreMatchers.equalTo(4.567D));
+
+        assertThat(testObject.integerPrimitive, equalTo(1000));
+        assertThat(testObject.integerObject, equalTo(2000));
+        assertThat(testObject.longPrimitive, equalTo(3000L));
+        assertThat(testObject.longObject, equalTo(4000L));
+        assertThat(testObject.floatPrimitive, equalTo(1.234F));
+        assertThat(testObject.floatObject, equalTo(2.345F));
+        assertThat(testObject.doublePrimitive, equalTo(3.456D));
+        assertThat(testObject.doubleObject, equalTo(4.567D));
         assertThat(testObject.string, equalTo("aString"));
         assertThat(testObject.characterPrimitive, equalTo('a'));
         assertThat(testObject.characterObject, equalTo('b'));
-        assertThat(testObject.date, CoreMatchers.equalTo(new LocalDateTime(dateString).toDate()));
-        assertThat(testObject.timestamp, CoreMatchers.equalTo(new LocalDateTime(dateTimeString).toDate()));
-        
+        assertThat(testObject.date, equalTo(new LocalDateTime(dateString).toDate()));
+        assertThat(testObject.timestamp, equalTo(new LocalDateTime(dateTimeString).toDate()));
+
         assertFalse(validation.hasViolations());
-        
     }
-    
+
     @Test
-    public void testBodyParserWithValidationErrors() {
-
-        // some setup for this method:
+    void valuesOfTheWrongTypeBecomeViolations() {
         Map<String, String[]> map = new HashMap<>();
-        map.put("integerPrimitive", new String [] {"a"});
-        map.put("integerObject", new String [] {"b"});
-        map.put("longPrimitive", new String [] {"c"});
-        map.put("longObject", new String [] {"d"});
-        map.put("floatPrimitive", new String [] {"e"});
-        map.put("floatObject", new String [] {"f"});
-        map.put("doublePrimitive", new String [] {"g"});
-        map.put("doubleObject", new String [] {"h"});
-        map.put("characterPrimitive", new String [] {null});
-        map.put("characterObject", new String [] {null});
-        map.put("date", new String[]{"cc"});
-        map.put("timestamp", new String[]{"dd"});
-        map.put("uuid", new String[]{"ee"});
-        map.put("somethingElseWhatShouldBeSkipped", new String [] {"somethingElseWhatShouldBeSkipped"});
+        map.put("integerPrimitive", new String[] {"a"});
+        map.put("integerObject", new String[] {"b"});
+        map.put("longPrimitive", new String[] {"c"});
+        map.put("longObject", new String[] {"d"});
+        map.put("floatPrimitive", new String[] {"e"});
+        map.put("floatObject", new String[] {"f"});
+        map.put("doublePrimitive", new String[] {"g"});
+        map.put("doubleObject", new String[] {"h"});
+        map.put("characterPrimitive", new String[] {null});
+        map.put("characterObject", new String[] {null});
+        map.put("date", new String[] {"cc"});
+        map.put("timestamp", new String[] {"dd"});
+        map.put("uuid", new String[] {"ee"});
+        map.put("somethingElseWhatShouldBeSkipped", new String[] {"somethingElseWhatShouldBeSkipped"});
 
-        Mockito.when(context.getParameters()).thenReturn(map);
-        Mockito.when(context.getValidation()).thenReturn(validation);
+        when(context.getParameters()).thenReturn(map);
 
-        // do
         TestObject testObject = bodyParserEnginePost.invoke(context, TestObject.class);
-        
-        // and test:
+
         assertTrue(validation.hasViolations());
         assertViolation("integerPrimitive", IsInteger.KEY);
         assertThat(testObject.integerPrimitive, equalTo(0));
@@ -187,58 +173,48 @@ public class BodyParserEnginePostTest {
         assertThat(testObject.doublePrimitive, equalTo(0D));
         assertViolation("doubleObject", IsFloat.KEY);
         assertNull(testObject.doubleObject);
-        
+
         assertViolation("date", IsDate.KEY);
         assertNull(testObject.date);
         assertViolation("timestamp", IsDate.KEY);
         assertNull(testObject.timestamp);
-        
+
         assertViolation("uuid", IsUUID.KEY);
         assertNull(testObject.uuid);
-        
+
         assertNull(testObject.string);
         assertThat(testObject.characterPrimitive, equalTo('\0'));
         assertNull(testObject.characterObject);
-        
+
         assertNull(testObject.string);
     }
-    
-    @Test
-    public void testBodyParserWhenThereIsAnUnsupportedFieldType() {
-        
-        // some setup for this method:
-        Map<String, String[]> map = new HashMap<>();
-        map.put("string", new String [] {"aString"});
-        map.put("iAmNotSupportedField", new String [] {"iAmNotSupportedField"});
-        map.put("longs", new String[] {"1", "2"});
-        
-        Mockito.when(context.getParameters()).thenReturn(map);
-        Mockito.when(context.getValidation()).thenReturn(validation);
 
-        // do
+    @Test
+    void skipsFieldsOfAnUnsupportedType() {
+        Map<String, String[]> map = new HashMap<>();
+        map.put("string", new String[] {"aString"});
+        map.put("iAmNotSupportedField", new String[] {"iAmNotSupportedField"});
+        map.put("longs", new String[] {"1", "2"});
+
+        when(context.getParameters()).thenReturn(map);
+
         TestObjectWithUnsupportedFields testObject = bodyParserEnginePost.invoke(context, TestObjectWithUnsupportedFields.class);
-        
-        // and test:
+
         assertThat(testObject.string, equalTo("aString"));
-        assertThat(testObject.iAmNotSupportedField, CoreMatchers.equalTo(null));
-        assertThat(testObject.longs, CoreMatchers.equalTo(null));
-        
+        assertThat(testObject.iAmNotSupportedField, nullValue());
+        assertThat(testObject.longs, nullValue());
     }
 
     @Test
-    public void testBodyParserWithCollectionAndArray() {
-
+    void writesCollectionsAndArrays() {
         Map<String, String[]> map = new HashMap<>();
         map.put("integers", new String[] {"1", "2"});
         map.put("strings", new String[] {"hello", "world"});
 
-        Mockito.when(context.getParameters()).thenReturn(map);
-        Mockito.when(context.getValidation()).thenReturn(validation);
+        when(context.getParameters()).thenReturn(map);
 
-        // do
         TestObjectWithArraysAndCollections testObject = bodyParserEnginePost.invoke(context, TestObjectWithArraysAndCollections.class);
 
-        // and test:
         assertThat(testObject.integers.length, equalTo(2));
         assertThat(testObject.integers[0], equalTo(1));
         assertThat(testObject.integers[1], equalTo(2));
@@ -246,120 +222,102 @@ public class BodyParserEnginePostTest {
         assertThat(testObject.strings.size(), equalTo(2));
         assertThat(testObject.strings.get(0), equalTo("hello"));
         assertThat(testObject.strings.get(1), equalTo("world"));
-        
+
         assertFalse(validation.hasViolations());
-        
     }
 
     @Test
-    public void testBodyParserWithEnumerations() {
-
-        // some setup for this method:
+    void writesEnumerations() {
         Map<String, String[]> map = new HashMap<>();
         map.put("enum1", new String[] {MyEnum.VALUE_A.name()});
-        map.put("enum2", new String[] {new String("value_b")});
+        map.put("enum2", new String[] {"value_b"});
 
-        Mockito.when(context.getParameters()).thenReturn(map);
-        Mockito.when(context.getValidation()).thenReturn(validation);
+        when(context.getParameters()).thenReturn(map);
 
-        // do
         TestObjectWithEnum testObject = bodyParserEnginePost.invoke(context, TestObjectWithEnum.class);
-        
-        // and test:
+
         assertThat(testObject.enum1, equalTo(MyEnum.VALUE_A));
         assertThat(testObject.enum2, equalTo(MyEnum.VALUE_B));
         assertFalse(validation.hasViolations());
-        
     }
-    
+
     @Test
-    public void testBodyParserWithCustomNeedingInjectionParamParser() {
-        // some setup for this method:
+    void usesACustomParamParser() {
         Map<String, String[]> map = new HashMap<>();
         map.put("dep", new String[] {"dep1"});
         map.put("depArray", new String[] {"depArray1", "depArray2"});
         map.put("depList", new String[] {"depList1", "depList2"});
-        
-        Mockito.when(context.getParameters()).thenReturn(map);
-        Mockito.when(context.getValidation()).thenReturn(validation);
 
-        // do
+        when(context.getParameters()).thenReturn(map);
+
         TestObjectWithCustomType testObject = bodyParserEnginePost.invoke(context, TestObjectWithCustomType.class);
-        
-        // and test:
+
         assertThat(testObject.dep, equalTo(new Dep("hello_dep1")));
-        
+
         assertNotNull(testObject.depArray);
         assertThat(testObject.depArray.length, equalTo(2));
         assertThat(testObject.depArray[0], equalTo(new Dep("hello_depArray1")));
         assertThat(testObject.depArray[1], equalTo(new Dep("hello_depArray2")));
-        
+
         assertNotNull(testObject.depList);
         assertThat(testObject.depList.size(), equalTo(2));
         assertThat(testObject.depList.get(0), equalTo(new Dep("hello_depList1")));
         assertThat(testObject.depList.get(1), equalTo(new Dep("hello_depList2")));
-        
+
         assertFalse(validation.hasViolations());
     }
-    
-    @Test
-    public void testBodyParserWithInnerObjects() {
-        // some setup for this method:
-        Map<String, String[]> map = new HashMap<>();
-        map.put("object1.integerPrimitive", new String [] {"1000"});
-        map.put("object1.integerObject", new String [] {"2000"});
-        map.put("object2.integerPrimitive", new String [] {"3000"});
-        map.put("object2.integerObject", new String [] {"4000"});
-        
-        Mockito.when(context.getParameters()).thenReturn(map);
-        Mockito.when(context.getValidation()).thenReturn(validation);
 
-        // do
+    @Test
+    void writesInnerObjects() {
+        Map<String, String[]> map = new HashMap<>();
+        map.put("object1.integerPrimitive", new String[] {"1000"});
+        map.put("object1.integerObject", new String[] {"2000"});
+        map.put("object2.integerPrimitive", new String[] {"3000"});
+        map.put("object2.integerObject", new String[] {"4000"});
+
+        when(context.getParameters()).thenReturn(map);
+
         TestObjectWithInnerObjects testObject = bodyParserEnginePost.invoke(context, TestObjectWithInnerObjects.class);
-        
-        // and test:
+
         assertNotNull(testObject.object1);
         assertThat(testObject.object1.integerPrimitive, equalTo(1000));
         assertThat(testObject.object1.integerObject, equalTo(2000));
-        
+
         assertNotNull(testObject.object2);
         assertThat(testObject.object2.integerPrimitive, equalTo(3000));
         assertThat(testObject.object2.integerObject, equalTo(4000));
-        
+
         assertFalse(validation.hasViolations());
     }
-    
-    @Test
-    public void testBodyParserWithEmptyInnerObjects() {
-        // some setup for this method:
-        Map<String, String[]> map = new HashMap<>();
-        map.put("object1.integerPrimitive", new String [] {""});
-        map.put("object1.integerObject", new String [] {""});
-        map.put("object2.integerPrimitive", new String [] {null});
-        map.put("object2.integerObject", new String [] {null});
-        
-        Mockito.when(context.getParameters()).thenReturn(map);
 
-        // do
+    @Test
+    void leavesInnerObjectsNullForEmptyContent() {
+        Map<String, String[]> map = new HashMap<>();
+        map.put("object1.integerPrimitive", new String[] {""});
+        map.put("object1.integerObject", new String[] {""});
+        map.put("object2.integerPrimitive", new String[] {null});
+        map.put("object2.integerObject", new String[] {null});
+
+        when(context.getParameters()).thenReturn(map);
+
         TestObjectWithInnerObjects testObject = bodyParserEnginePost.invoke(context, TestObjectWithInnerObjects.class);
-        
-        // and test:
+
         assertNull(testObject.object1);
         assertNull(testObject.object2);
         // objects should not have been initialized for empty content
-        
+
         assertFalse(validation.hasViolations());
     }
-    
+
     @Test
-    public void testBodyParserDoesNotWriteStaticFields() {
+    void doesNotWriteStaticFields() {
         String[] originalProps = TestObjectWithStaticFields._ebean_props;
         Map<String, String[]> map = new HashMap<>();
         map.put("_ebean_props", new String[] {"overwritten"});
         map.put("staticString", new String[] {"overwritten"});
         map.put("string", new String[] {"aString"});
 
-        Mockito.when(context.getParameters()).thenReturn(map);
+        when(context.getParameters()).thenReturn(map);
 
         try {
             TestObjectWithStaticFields testObject =
@@ -375,13 +333,13 @@ public class BodyParserEnginePostTest {
     }
 
     @Test
-    public void testBodyParserDoesNotWriteStaticFieldsOfInnerObjects() {
+    void doesNotWriteStaticFieldsOfInnerObjects() {
         String[] originalProps = TestObjectWithStaticFields._ebean_props;
         Map<String, String[]> map = new HashMap<>();
         map.put("inner._ebean_props", new String[] {"overwritten"});
         map.put("inner.string", new String[] {"aString"});
 
-        Mockito.when(context.getParameters()).thenReturn(map);
+        when(context.getParameters()).thenReturn(map);
 
         try {
             TestObjectWithInnerStaticFields testObject =
@@ -395,11 +353,11 @@ public class BodyParserEnginePostTest {
     }
 
     @Test
-    public void testBodyParserStillWritesPrivateFields() {
+    void stillWritesPrivateFields() {
         Map<String, String[]> map = new HashMap<>();
         map.put("privateString", new String[] {"aString"});
 
-        Mockito.when(context.getParameters()).thenReturn(map);
+        when(context.getParameters()).thenReturn(map);
 
         TestObjectWithPrivateField testObject = bodyParserEnginePost.invoke(context, TestObjectWithPrivateField.class);
 
@@ -407,12 +365,12 @@ public class BodyParserEnginePostTest {
     }
 
     @Test
-    public void testBodyParserDoesNotWriteFinalFields() {
+    void doesNotWriteFinalFields() {
         Map<String, String[]> map = new HashMap<>();
         map.put("finalString", new String[] {"overwritten"});
         map.put("string", new String[] {"aString"});
 
-        Mockito.when(context.getParameters()).thenReturn(map);
+        when(context.getParameters()).thenReturn(map);
 
         TestObjectWithFinalAndTransientFields testObject =
                 bodyParserEnginePost.invoke(context, TestObjectWithFinalAndTransientFields.class);
@@ -422,12 +380,12 @@ public class BodyParserEnginePostTest {
     }
 
     @Test
-    public void testBodyParserDoesNotWriteTransientFields() {
+    void doesNotWriteTransientFields() {
         Map<String, String[]> map = new HashMap<>();
         map.put("transientString", new String[] {"overwritten"});
         map.put("string", new String[] {"aString"});
 
-        Mockito.when(context.getParameters()).thenReturn(map);
+        when(context.getParameters()).thenReturn(map);
 
         TestObjectWithFinalAndTransientFields testObject =
                 bodyParserEnginePost.invoke(context, TestObjectWithFinalAndTransientFields.class);
@@ -437,7 +395,7 @@ public class BodyParserEnginePostTest {
     }
 
     @Test
-    public void testBodyParserDoesNotWriteSyntheticFields() throws Exception {
+    void doesNotWriteSyntheticFields() throws Exception {
         // javac cannot be made to emit a synthetic instance field on demand, so generate one
         Class<?> classWithSyntheticField = new ByteBuddy()
                 .subclass(Object.class)
@@ -450,7 +408,7 @@ public class BodyParserEnginePostTest {
         map.put("generated", new String[] {"overwritten"});
         map.put("string", new String[] {"aString"});
 
-        Mockito.when(context.getParameters()).thenReturn(map);
+        when(context.getParameters()).thenReturn(map);
 
         Object testObject = bodyParserEnginePost.invoke(context, classWithSyntheticField);
 
@@ -459,20 +417,20 @@ public class BodyParserEnginePostTest {
     }
 
     @Test
-    public void testBodyParserKeepsInnerObjectWhenItCannotBeInstantiated() {
+    void keepsAnInnerObjectThatCannotBeInstantiated() {
         Map<String, String[]> map = new HashMap<>();
         map.put("inner.value", new String[] {"overwritten"});
 
-        Mockito.when(context.getParameters()).thenReturn(map);
+        when(context.getParameters()).thenReturn(map);
 
         TestObjectWithUninstantiableInnerObject testObject =
                 bodyParserEnginePost.invoke(context, TestObjectWithUninstantiableInnerObject.class);
 
-        assertNotNull("inner object was replaced with null", testObject.inner);
+        assertNotNull(testObject.inner, "inner object was replaced with null");
         assertThat(testObject.inner.value, equalTo("initial"));
     }
 
-    private <T> void assertViolation(String fieldName, String violationMessage) {
+    private void assertViolation(String fieldName, String violationMessage) {
         assertTrue(validation.hasViolation(fieldName));
         assertFalse(validation.getViolations().isEmpty());
         assertThat(validation.getViolations(fieldName).size(), equalTo(1));
@@ -481,9 +439,8 @@ public class BodyParserEnginePostTest {
         assertThat(violation.getFieldKey(), equalTo(fieldName));
         assertThat(violation.getMessageKey(), equalTo(violationMessage));
     }
-    
+
     public static class TestObject {
-    
         public int integerPrimitive;
         public Integer integerObject;
         public long longPrimitive;
@@ -500,48 +457,37 @@ public class BodyParserEnginePostTest {
         public UUID uuid;
         @NotNull
         public Object requiredObject;
-
     }
-    
-    public static class TestObjectWithUnsupportedFields {
 
+    public static class TestObjectWithUnsupportedFields {
         public StringBuffer iAmNotSupportedField;
         public String string;
         public long[] longs;
-
     }
 
     public static class TestObjectWithArraysAndCollections {
-
         public Integer[] integers;
         public List<String> strings;
-
     }
-    
+
     public static enum MyEnum {
         VALUE_A, VALUE_B, VALUE_C
     }
-    
+
     public static class TestObjectWithEnum {
-        
         public MyEnum enum1;
         public MyEnum enum2;
-
     }
-    
+
     public static class TestObjectWithCustomType {
-        
         public Dep dep;
         public Dep[] depArray;
         public List<Dep> depList;
-
     }
-    
+
     public static class TestObjectWithInnerObjects {
-        
         public TestObject object1;
         public TestObject object2;
-
     }
 
     public static class TestObjectWithStaticFields {
@@ -580,5 +526,4 @@ public class BodyParserEnginePostTest {
     public static class TestObjectWithUninstantiableInnerObject {
         public WithoutDefaultConstructor inner = new WithoutDefaultConstructor("initial");
     }
-    
 }

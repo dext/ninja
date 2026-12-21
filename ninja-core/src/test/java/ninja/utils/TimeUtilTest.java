@@ -16,61 +16,51 @@
 
 package ninja.utils;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static ninja.utils.TimeUtil.parseDuration;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-public class TimeUtilTest {
-
-    @Test
-    public void durationInDays() {
-        assertEquals(0, parseDuration("0d"));
-        assertEquals(86400, parseDuration("1d"));
-        assertEquals(2592000, parseDuration("30d"));
+class TimeUtilTest {
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            0d,          0
+            1d,          86400
+            30d,         2592000
+            0h,          0
+            1h,          3600
+            24h,         86400
+            0mn,         0
+            0min,        0
+            1mn,         60
+            1min,        60
+            59mn,        3540
+            59min,       3540
+            0s,          0
+            1s,          1
+            10s,         10
+            1234567890s, 1234567890
+            """)
+    void parsesADurationToSeconds(String duration, int expectedSeconds) {
+        assertEquals(expectedSeconds, parseDuration(duration));
     }
 
     @Test
-    public void durationInHours() {
-        assertEquals(0, parseDuration("0h"));
-        assertEquals(3600, parseDuration("1h"));
-        assertEquals(3600 * 24, parseDuration("24h"));
-    }
-
-    @Test
-    public void durationInMinutes() {
-        assertEquals(0, parseDuration("0mn"));
-        assertEquals(0, parseDuration("0min"));
-        assertEquals(60, parseDuration("1mn"));
-        assertEquals(60, parseDuration("1min"));
-        assertEquals(60 * 59, parseDuration("59mn"));
-        assertEquals(60 * 59, parseDuration("59min"));
-    }
-
-    @Test
-    public void durationInSeconds() {
-        assertEquals(0, parseDuration("0s"));
-        assertEquals(1, parseDuration("1s"));
-        assertEquals(10, parseDuration("10s"));
-        assertEquals(1234567890, parseDuration("1234567890s"));
-    }
-
-    @Test
-    public void durationCannotBeNull() {
+    void durationCannotBeNull() {
         assertThatThrownBy(() -> parseDuration(null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("duration cannot be null");
     }
 
-    @Test
-    public void invalidDurationFormat() {
-      assertThatThrownBy(() -> parseDuration("NOT_A_VALID_INPUT"))
-          .isInstanceOf(IllegalArgumentException.class)
-          .hasMessage("Invalid duration pattern : NOT_A_VALID_INPUT");
-
-      assertThatThrownBy(() -> parseDuration("24x"))
-          .isInstanceOf(IllegalArgumentException.class)
-          .hasMessage("Invalid duration pattern : 24x");
+    @ParameterizedTest
+    @ValueSource(strings = {"NOT_A_VALID_INPUT", "24x"})
+    void invalidDurationFormat(String duration) {
+        assertThatThrownBy(() -> parseDuration(duration))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Invalid duration pattern : " + duration);
     }
 }

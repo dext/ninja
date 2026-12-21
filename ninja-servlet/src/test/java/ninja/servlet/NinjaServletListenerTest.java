@@ -16,59 +16,53 @@
 
 package ninja.servlet;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.hamcrest.CoreMatchers.is;
-import static org.hamcrest.CoreMatchers.notNullValue;
-import static org.hamcrest.CoreMatchers.nullValue;
-import static org.junit.Assert.assertThat;
-
+import com.google.inject.Injector;
+import com.google.inject.Key;
+import com.google.inject.name.Names;
 import javax.servlet.ServletContext;
 import javax.servlet.ServletContextEvent;
-
 import ninja.Router;
 import ninja.servlet.conf.Module;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaMode;
 import ninja.utils.NinjaProperties;
 import ninja.utils.NinjaPropertiesImpl;
-
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.google.inject.Injector;
-import com.google.inject.Key;
-import com.google.inject.name.Names;
+import static org.hamcrest.CoreMatchers.equalTo;
+import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.CoreMatchers.notNullValue;
+import static org.hamcrest.CoreMatchers.nullValue;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.lenient;
 
 /**
  *
  * @author ra
  */
-@RunWith(MockitoJUnitRunner.class)
-public class NinjaServletListenerTest {
-
+@ExtendWith(MockitoExtension.class)
+class NinjaServletListenerTest {
     @Mock
     ServletContextEvent servletContextEvent;
 
     @Mock
     ServletContext servletContext;
 
-    String CONTEXT_PATH = "/contextpath";
+    private static final String CONTEXT_PATH = "/contextpath";
 
-    @Before
-    public final void before() {
-
-        Mockito.when(servletContextEvent.getServletContext()).thenReturn(servletContext);
-        Mockito.when(servletContext.getContextPath()).thenReturn(CONTEXT_PATH);
-
+    @BeforeEach
+    void before() {
+        lenient().when(servletContextEvent.getServletContext()).thenReturn(servletContext);
+        lenient().when(servletContext.getContextPath()).thenReturn(CONTEXT_PATH);
     }
 
     @Test
-    public void testCreatingInjectorWithoutContextAndOrPropertiesWorks() {
-
+    void creatingInjectorWithoutContextAndOrPropertiesWorks() {
         NinjaServletListener ninjaServletListener = new NinjaServletListener();
         ninjaServletListener.contextInitialized(servletContextEvent);
 
@@ -76,14 +70,12 @@ public class NinjaServletListenerTest {
 
         NinjaProperties ninjaProperties = injector.getInstance(NinjaProperties.class);
 
-        // make sure we are using the context path from the serveltcontext here
+        // make sure we are using the context path from the servlet context here
         assertThat(ninjaProperties.getContextPath(), equalTo(CONTEXT_PATH));
-
     }
 
     @Test
-    public void testCreatingInjectorWithCustomNinjaPropertiesWorks() {
-
+    void creatingInjectorWithCustomNinjaPropertiesWorks() {
         // setup stuff
         NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
         ninjaProperties.setProperty("key!", "value!");
@@ -98,16 +90,13 @@ public class NinjaServletListenerTest {
         Injector injector = ninjaServletListener.getInjector();
         NinjaProperties ninjaPropertiesFromServer = injector.getInstance(NinjaProperties.class);
 
-
         assertThat(ninjaPropertiesFromServer.get("key!"), equalTo("value!"));
-        // make sure we are using the context path from the serveltcontext here
+        // make sure we are using the context path from the servlet context here
         assertThat(ninjaProperties.getContextPath(), equalTo(CONTEXT_PATH));
-
     }
 
     @Test
-    public void testCreatingInjectorWithCustomModulesPackageWorks() {
-
+    void creatingInjectorWithCustomModulesPackageWorks() {
         // setup stuff
         NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
         ninjaProperties.setProperty(NinjaConstant.APPLICATION_MODULES_BASE_PACKAGE, "ninja.servlet");
@@ -120,7 +109,7 @@ public class NinjaServletListenerTest {
 
         // test stuff
         Injector injector = ninjaServletListener.getInjector();
-        Router router = injector.getInstance((Router.class));
+        Router router = injector.getInstance(Router.class);
 
         //router is initialized otherwise there will be exception that routes isn't compiled
         router.getRouteFor("GET", "/");
@@ -128,12 +117,10 @@ public class NinjaServletListenerTest {
         //validate that main application module is initialized
         Boolean mainModuleConstant = injector.getInstance(Key.get(Boolean.class, Names.named(Module.TEST_CONSTANT_NAME)));
         assertThat(mainModuleConstant, is(true));
-
     }
 
     @Test
-    public void testThatContextDestroyedWorks() {
-
+    void contextDestroyedWorks() {
         NinjaServletListener ninjaServletListener = new NinjaServletListener();
         ninjaServletListener.contextInitialized(servletContextEvent);
 
@@ -144,12 +131,10 @@ public class NinjaServletListenerTest {
 
         // After destroying the context the injector is null.
         assertThat(ninjaServletListener.getInjector(), nullValue());
-
     }
 
     @Test
-    public void testCallingGetInjectorMultipleTimesWorks() {
-
+    void callingGetInjectorMultipleTimesWorks() {
         NinjaServletListener ninjaServletListener = new NinjaServletListener();
         ninjaServletListener.contextInitialized(servletContextEvent);
 
@@ -159,37 +144,17 @@ public class NinjaServletListenerTest {
             // make sure that we are getting back the very same injector all the
             // time
             assertThat(ninjaServletListener.getInjector(), equalTo(injector));
-
         }
-
-
     }
 
     @Test
-    public void testThatSettingNinjaPropertiesTwiceDoesNotWork() {
-
+    void settingNinjaPropertiesTwiceDoesNotWork() {
         NinjaServletListener ninjaServletListener = new NinjaServletListener();
         NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
 
         // first setting works
         ninjaServletListener.setNinjaProperties(ninjaProperties);
 
-
-        boolean gotException = false;
-
-        try {
-            //setting the properties a second time does not work...
-            ninjaServletListener.setNinjaProperties(ninjaProperties);
-
-        } catch (IllegalStateException illegalStateException) {
-
-            gotException = true;
-        }
-
-        assertThat(gotException, equalTo(true));
-
+        assertThrows(IllegalStateException.class, () -> ninjaServletListener.setNinjaProperties(ninjaProperties));
     }
-
-
-
 }

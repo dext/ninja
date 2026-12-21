@@ -19,6 +19,20 @@ package ninja.servlet;
 import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import javax.servlet.ServletContext;
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
 import ninja.Route;
 import ninja.bodyparser.BodyParserEngineManager;
 import ninja.params.ParamParsers;
@@ -36,35 +50,28 @@ import org.apache.commons.fileupload.FileItemHeaders;
 import org.apache.commons.fileupload.FileItemIterator;
 import org.apache.commons.fileupload.FileItemStream;
 import org.apache.commons.io.IOUtils;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
-
-import javax.servlet.ServletContext;
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import java.io.ByteArrayInputStream;
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
-@RunWith(MockitoJUnitRunner.class)
+@ExtendWith(MockitoExtension.class)
 abstract class AbstractMultipartContextImplTest {
-
     @Mock
     private Session sessionCookie;
 
@@ -112,9 +119,9 @@ abstract class AbstractMultipartContextImplTest {
         when(httpServletRequest.getMethod()).thenReturn("POST");
 
         ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
-        
+
         FileItemIterator fileItemIterator = makeFileItemsIterator();
-        
+
         Injector injector = Guice.createInjector(new AbstractModule() {
             @Override
             protected void configure() {
@@ -139,9 +146,9 @@ abstract class AbstractMultipartContextImplTest {
             }
         };
     }
-    
-    @After
-    public final void tearDown() {
+
+    @AfterEach
+    void tearDown() {
         if (context != null) {
             context.cleanup();
         }
@@ -162,134 +169,97 @@ abstract class AbstractMultipartContextImplTest {
 
         return new FileItemIteratorImpl(fileItems, params);
     }
-    
+
     @Test
-    public void testGetParameter() {
-        
+    void getParameter() {
         context.init(servletContext, httpServletRequest, httpServletResponse);
 
-        Assert.assertEquals(valueA, context.getParameter(paramA));
-        Assert.assertEquals(valueB1, context.getParameter(paramB));
-        Assert.assertNull(context.getParameter("paramX"));
+        assertEquals(valueA, context.getParameter(paramA));
+        assertEquals(valueB1, context.getParameter(paramB));
+        assertNull(context.getParameter("paramX"));
     }
 
     @Test
-    public void testGetParameterValues() {
-        
+    void getParameterValues() {
         context.init(servletContext, httpServletRequest, httpServletResponse);
 
-        List<String> params = context.getParameterValues(paramA);
-        Assert.assertEquals(1, params.size());
-        Assert.assertTrue(params.contains(valueA));
-
-        params = context.getParameterValues(paramB);
-        Assert.assertEquals(2, params.size());
-        Assert.assertTrue(params.contains(valueB1));
-        Assert.assertTrue(params.contains(valueB2));
+        assertThat(context.getParameterValues(paramA), contains(valueA));
+        assertThat(context.getParameterValues(paramB), containsInAnyOrder(valueB1, valueB2));
     }
 
     @Test
-    public void testGetParameters() {
-
+    void getParameters() {
         context.init(servletContext, httpServletRequest, httpServletResponse);
 
         Map<String, String[]> params = context.getParameters();
 
-        Assert.assertEquals(2, params.size());
+        assertEquals(2, params.size());
 
-        String[] arr = params.get(paramA);
-        Assert.assertNotNull(arr);
-        Assert.assertEquals(1, arr.length);
-        Assert.assertEquals(valueA, arr[0]);
-
-        arr = params.get(paramB);
-        Assert.assertNotNull(arr);
-        Assert.assertEquals(2, arr.length);
-        Assert.assertEquals(valueB1, arr[0]);
-        Assert.assertEquals(valueB2, arr[1]);
-
+        assertArrayEquals(new String[] {valueA}, params.get(paramA));
+        assertArrayEquals(new String[] {valueB1, valueB2}, params.get(paramB));
     }
 
     @Test
-    public void testIsMultipart() {
-
+    void isMultipart() {
         context.init(servletContext, httpServletRequest, httpServletResponse);
 
-        Assert.assertTrue(context.isMultipart());
+        assertTrue(context.isMultipart());
     }
 
     @Test
-    public void testGetUploadedFileStream() throws IOException {
-
+    void getUploadedFileStream() throws IOException {
         context.init(servletContext, httpServletRequest, httpServletResponse);
 
         InputStream is = context.getParameterAsFileItem(file1).getInputStream();
-        Assert.assertNotNull(is);
-        Assert.assertEquals(file1Data, IOUtils.toString(is, UTF_8));
+        assertNotNull(is);
+        assertEquals(file1Data, IOUtils.toString(is, UTF_8));
 
-        Assert.assertNotNull(context.getParameterAsFileItem(file2));
-        Assert.assertNull(context.getParameterAsFileItem("fileX"));
+        assertNotNull(context.getParameterAsFileItem(file2));
+        assertNull(context.getParameterAsFileItem("fileX"));
     }
 
     @Test
-    public void testGetUploadedFileStreams() {
-
+    void getUploadedFileStreams() {
         context.init(servletContext, httpServletRequest, httpServletResponse);
 
-        List<FileItem> files = context.getParameterAsFileItems(file1);
-        Assert.assertEquals(1, files.size());
-
-        // empty collection for nonexisting file
-        files = context.getParameterAsFileItems("fileX");
-        Assert.assertNotNull(files);
-        Assert.assertTrue(files.isEmpty());
+        assertThat(context.getParameterAsFileItems(file1), hasSize(1));
+        assertThat(context.getParameterAsFileItems("fileX"), empty());
     }
 
     @Test
-    public void testGetFileItems() {
-
+    void getFileItems() {
         context.init(servletContext, httpServletRequest, httpServletResponse);
 
-        Assert.assertEquals(2, context.getParameterFileItems().size());
-        int count = 0;
-        for (List<FileItem> values : context.getParameterFileItems().values()) {
-            count += values.size();
-        }
-        Assert.assertEquals(3, count);
+        assertEquals(2, context.getParameterFileItems().size());
+        assertEquals(3, context.getParameterFileItems().values().stream().mapToInt(List::size).sum());
     }
-    
-    @Test
-    public void testControllerWithFileProviderAtClass() throws Exception {
 
+    @Test
+    void controllerWithFileProviderAtClass() throws Exception {
         context.init(servletContext, httpServletRequest, httpServletResponse);
 
         Method controllerMethod = ControllerImpl.class.getMethod("method1");
         Route route = new Route("GET", "/", controllerMethod, null);
         context.setRoute(route);
 
-        Assert.assertEquals("test#1", context.getParameterAsFileItem(file1).getContentType());
-        
+        assertEquals("test#1", context.getParameterAsFileItem(file1).getContentType());
     }
 
     @Test
-    public void testControllerWithFileProviderAtMethod() throws Exception {
-
+    void controllerWithFileProviderAtMethod() throws Exception {
         Method controllerMethod = ControllerImpl.class.getMethod("method2");
         Route route = new Route("GET", "/", controllerMethod, null);
         context.setRoute(route);
-        
+
         context.init(servletContext, httpServletRequest, httpServletResponse);
 
-        Assert.assertEquals("test#2", context.getParameterAsFileItem(file1).getContentType());
-        
+        assertEquals("test#2", context.getParameterAsFileItem(file1).getContentType());
     }
-
 
     /**
      * Simple file item stream impl to mock uploaded file items.
      */
     private static class FileItemStreamImpl implements FileItemStream {
-
         String fieldName;
         String contentType;
         String name;
@@ -345,16 +315,13 @@ abstract class AbstractMultipartContextImplTest {
         @Override
         public void setHeaders(FileItemHeaders headers) {
         }
-
     }
-    
-    private static class FileItemIteratorImpl implements FileItemIterator {
 
+    private static class FileItemIteratorImpl implements FileItemIterator {
         private final List<FileItemStream> items;
         private int current = -1;
 
         public FileItemIteratorImpl(List<FileItemStream> fileItems, Map<String, List<String>> params) {
-
             // create list with uploaded file item streams
             this.items = new ArrayList<>(fileItems);
 
@@ -375,9 +342,8 @@ abstract class AbstractMultipartContextImplTest {
         public FileItemStream next() {
             return items.get(++current);
         }
-        
     }
-    
+
     @FileProvider(FileItemProviderImpl1.class)
     private static class ControllerImpl {
         public void method1() {
@@ -387,11 +353,9 @@ abstract class AbstractMultipartContextImplTest {
             method1();
         }
     }
-    
 }
 
 class FileItemProviderImpl1 implements FileItemProvider {
-    
     @Override
     public FileItem create(FileItemStream item) {
         return new FileItem() {
@@ -420,11 +384,9 @@ class FileItemProviderImpl1 implements FileItemProvider {
             }
         };
     }
-    
 }
 
 class FileItemProviderImpl2 implements FileItemProvider {
-    
     @Override
     public FileItem create(FileItemStream item) {
         return new FileItem() {
@@ -453,5 +415,4 @@ class FileItemProviderImpl2 implements FileItemProvider {
             }
         };
     }
-    
 }

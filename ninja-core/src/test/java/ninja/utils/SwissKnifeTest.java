@@ -16,30 +16,28 @@
 
 package ninja.utils;
 
-import static org.junit.Assert.assertEquals;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-public class SwissKnifeTest {
-    
+class SwissKnifeTest {
     // just for testing that camel case conversion stuff works
     public class MySuperTestObject {
     }
 
     @Test
-    public void testGetRealClassNameLowerCamelCase() {
-
+    void getRealClassNameLowerCamelCase() {
         MySuperTestObject mySuperTestObject = new MySuperTestObject();
 
         assertEquals("mySuperTestObject",
                 SwissKnife.getRealClassNameLowerCamelCase(mySuperTestObject));
-
     }
 
-    @Test
-    public void testDoesClassExist() {
-        assertEquals(false, SwissKnife.doesClassExist("sdfsfasdf.sadfasdfasdf.asdfasfasdf", this));
-        assertEquals(true, SwissKnife.doesClassExist("java.lang.String", this));
+    @ParameterizedTest
+    @CsvSource({"sdfsfasdf.sadfasdfasdf.asdfasfasdf, false", "java.lang.String, true"})
+    void doesClassExist(String className, boolean expected) {
+        assertEquals(expected, SwissKnife.doesClassExist(className, this));
     }
-
 }

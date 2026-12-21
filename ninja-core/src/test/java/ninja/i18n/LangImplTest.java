@@ -16,180 +16,125 @@
 
 package ninja.i18n;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.when;
-
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-
+import java.util.stream.Stream;
 import ninja.Context;
 import ninja.Cookie;
 import ninja.Result;
 import ninja.Results;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
-
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-@RunWith(MockitoJUnitRunner.class)
-public class LangImplTest {
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class LangImplTest {
+    private static final String LANG_COOKIE = "NINJA_TEST" + NinjaConstant.LANG_COOKIE_SUFFIX;
 
     @Mock
     private NinjaProperties ninjaProperties;
-    
+
     @Mock
     private Context context;
-    
-    @Captor
-    private ArgumentCaptor<Cookie> captor = ArgumentCaptor.forClass(Cookie.class);
-    
-    @Before
-    public final void before() {
-         when(ninjaProperties.getStringArray(NinjaConstant.applicationLanguages)).thenReturn(new String[] {"en"});
+
+    @Nested
+    class LanguageCookie {
+        private Lang lang;
+
+        @BeforeEach
+        void setUp() {
+            when(ninjaProperties.getStringArray(NinjaConstant.applicationLanguages)).thenReturn(new String[] {"en"});
+            when(ninjaProperties.getOrDie(NinjaConstant.applicationCookiePrefix)).thenReturn("NINJA_TEST");
+            lang = new LangImpl(ninjaProperties);
+        }
+
+        @Test
+        void languageComesFromTheContextWhenTheResultHasNone() {
+            when(context.getCookie(LANG_COOKIE)).thenReturn(Cookie.builder(LANG_COOKIE, "de").build());
+
+            assertEquals(Optional.of("de"), lang.getLanguage(context, Optional.of(Results.ok())));
+        }
+
+        @Test
+        void languageOfTheResultWins() {
+            lenient().when(context.getCookie(LANG_COOKIE)).thenReturn(Cookie.builder(LANG_COOKIE, "de").build());
+            Result result = Results.ok().addCookie(Cookie.builder(LANG_COOKIE, "en").build());
+
+            assertEquals(Optional.of("en"), lang.getLanguage(context, Optional.of(result)));
+        }
+
+        @Test
+        void changeLanguage() {
+            Result result = lang.setLanguage("to", Results.noContent());
+
+            assertEquals("to", result.getCookie(LANG_COOKIE).getValue());
+            assertEquals(Result.SC_204_NO_CONTENT, result.getStatusCode());
+        }
+
+        @Test
+        void clearLanguage() {
+            Result result = Results.ok();
+
+            lang.clearLanguage(result);
+
+            assertEquals("", result.getCookie(LANG_COOKIE).getValue());
+            assertEquals(0, result.getCookie(LANG_COOKIE).getMaxAge());
+        }
     }
-    
 
-    @Test
-    public void testGetLanguage() {
-        
-        Cookie cookie = Cookie.builder("NINJA_TEST" + NinjaConstant.LANG_COOKIE_SUFFIX, "de").build();
-
-        when(ninjaProperties.getOrDie(NinjaConstant.applicationCookiePrefix)).thenReturn("NINJA_TEST");
-        when(context.getCookie("NINJA_TEST" + NinjaConstant.LANG_COOKIE_SUFFIX)).thenReturn(cookie);
-
-        Lang lang = new LangImpl(ninjaProperties);
-       
-        
-        // 1) with context and result => but result does not have a default lang
-        Result result = Results.ok();
-        Optional<String> language = lang.getLanguage(context, Optional.of(result));
-        assertEquals("de", language.get());
-        
-        
-        // 2) with context and result => result has already new lang set...
-        result = Results.ok();
-        cookie = Cookie.builder("NINJA_TEST" + NinjaConstant.LANG_COOKIE_SUFFIX, "en").build();
-        result.addCookie(cookie);
-        
-        language = lang.getLanguage(context, Optional.of(result));
-        assertEquals("en", language.get());
-        
-        
-
-    }
-    
-    @Test
-    public void testChangeLanguage() {
-        
-        Cookie cookie = Cookie.builder("NINJA_TEST" + NinjaConstant.LANG_COOKIE_SUFFIX, "de").build();
-        when(ninjaProperties.getOrDie(NinjaConstant.applicationCookiePrefix)).thenReturn("NINJA_TEST");
-       
-        Lang lang = new LangImpl(ninjaProperties);
-        
-        // test with result
-        Result result = Results.noContent();
-        
-        result = lang.setLanguage("to", result);
-        assertEquals("to", result.getCookie(cookie.getName()).getValue());
-        assertEquals(Result.SC_204_NO_CONTENT, result.getStatusCode());
-
-
-    }
-    
-    @Test
-    public void testClearLanguage() {
-        
-        Cookie cookie = Cookie.builder("NINJA_TEST" + NinjaConstant.LANG_COOKIE_SUFFIX, "de").build();
-
-        when(ninjaProperties.getOrDie(NinjaConstant.applicationCookiePrefix)).thenReturn("NINJA_TEST");
-
-        Lang lang = new LangImpl(ninjaProperties);
-        
-        Result result = Results.ok();
-        
-        lang.clearLanguage(result);
-        
-        Cookie returnCookie = result.getCookie(cookie.getName());
-        assertEquals("", returnCookie.getValue());
-        assertEquals(0, returnCookie.getMaxAge());
-        
-    }
-    
-    @Test
-    public void testIsLanguageDirectlySupportedByThisApplication() {
-  
-        when(ninjaProperties.getOrDie(NinjaConstant.applicationCookiePrefix)).thenReturn("NINJA_TEST");
-        when(ninjaProperties.get(NinjaConstant.applicationLanguages)).thenReturn("en");
-        
-        Lang lang = new LangImpl(ninjaProperties);
-        
-        assertTrue(lang.isLanguageDirectlySupportedByThisApplication("en"));
-        assertFalse(lang.isLanguageDirectlySupportedByThisApplication("de"));
-        
-        when(ninjaProperties.get(NinjaConstant.applicationLanguages)).thenReturn("en, de, se");
-        assertTrue(lang.isLanguageDirectlySupportedByThisApplication("en"));
-        assertTrue(lang.isLanguageDirectlySupportedByThisApplication("de"));
-        assertTrue(lang.isLanguageDirectlySupportedByThisApplication("se"));
-        assertFalse(lang.isLanguageDirectlySupportedByThisApplication("tk"));
-        
-        
-    }
-    
-    
-    @Test
-    public void testGetLocaleFromStringOrDefault() {
-        
-        // ONE DEFAULT LOCALE
+    @ParameterizedTest(name = "[{0}] supports {1}: {2}")
+    @CsvSource(textBlock = """
+            en,           en, true
+            en,           de, false
+            'en, de, se', en, true
+            'en, de, se', de, true
+            'en, de, se', se, true
+            'en, de, se', tk, false
+            """)
+    void isLanguageDirectlySupportedByThisApplication(String applicationLanguages, String language, boolean expected) {
         when(ninjaProperties.getStringArray(NinjaConstant.applicationLanguages)).thenReturn(new String[] {"en"});
-        Lang lang = new LangImpl(ninjaProperties);
-        
-        Optional<String> language = Optional.empty();
-        Locale locale = lang.getLocaleFromStringOrDefault(language);
-        
-        assertEquals(Locale.ENGLISH, locale);
-        
-        // GERMAN LOCALE
-        when(ninjaProperties.getStringArray(NinjaConstant.applicationLanguages)).thenReturn(new String[] {"de", "en"});
-        lang = new LangImpl(ninjaProperties);
-        
-        language = Optional.empty();
-        locale = lang.getLocaleFromStringOrDefault(language);
-        
-        assertEquals(Locale.GERMAN, locale);
-        
-        // GERMANY LOCALE
-        when(ninjaProperties.getStringArray(NinjaConstant.applicationLanguages)).thenReturn(new String[] {"de-DE", "en"});
-        lang = new LangImpl(ninjaProperties);
-        
-        language = Optional.empty();
-        locale = lang.getLocaleFromStringOrDefault(language);
-        
-        assertEquals(Locale.GERMANY, locale);
-        
-    
+        when(ninjaProperties.getOrDie(NinjaConstant.applicationCookiePrefix)).thenReturn("NINJA_TEST");
+        when(ninjaProperties.get(NinjaConstant.applicationLanguages)).thenReturn(applicationLanguages);
+
+        assertEquals(expected, new LangImpl(ninjaProperties).isLanguageDirectlySupportedByThisApplication(language));
     }
-    
-    
-    @Test(expected = IllegalStateException.class)
-    public void testGetLocaleFromStringOrDefaultISEWhenNoApplicationLanguageDefined() {
-        
-        // ONE DEFAULT LOCALE
+
+    @ParameterizedTest
+    @MethodSource
+    void firstApplicationLanguageIsTheDefaultLocale(List<String> applicationLanguages, Locale expected) {
+        when(ninjaProperties.getStringArray(NinjaConstant.applicationLanguages))
+                .thenReturn(applicationLanguages.toArray(String[]::new));
+
+        assertEquals(expected, new LangImpl(ninjaProperties).getLocaleFromStringOrDefault(Optional.empty()));
+    }
+
+    static Stream<Arguments> firstApplicationLanguageIsTheDefaultLocale() {
+        return Stream.of(
+                arguments(List.of("en"), Locale.ENGLISH),
+                arguments(List.of("de", "en"), Locale.GERMAN),
+                arguments(List.of("de-DE", "en"), Locale.GERMANY));
+    }
+
+    @Test
+    void failsWithoutApplicationLanguages() {
         when(ninjaProperties.getStringArray(NinjaConstant.applicationLanguages)).thenReturn(new String[] {});
-        Lang lang = new LangImpl(ninjaProperties);
-        
-        Optional<String> language = Optional.empty();
-        lang.getLocaleFromStringOrDefault(language);
-        
-        // ISE expected
-        
+
+        assertThrows(IllegalStateException.class, () -> new LangImpl(ninjaProperties));
     }
-    
 }

@@ -24,51 +24,53 @@ import com.google.inject.Module;
 import com.google.inject.Singleton;
 import com.google.inject.name.Names;
 import com.google.inject.persist.Transactional;
-import javassist.util.proxy.ProxyFactory;
-import ninja.lifecycle.FailedStartException;
-import ninja.lifecycle.LifecycleService;
-import ninja.lifecycle.LifecycleSupport;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javassist.util.proxy.ProxyFactory;
+import ninja.lifecycle.FailedStartException;
+import ninja.lifecycle.LifecycleService;
+import ninja.lifecycle.LifecycleSupport;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import static java.util.Arrays.asList;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.IsEqual.equalTo;
-import static org.junit.Assert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class SchedulerSupportTest {
-
+class SchedulerSupportTest {
     private Injector injector;
 
-    @Before
-    public final void setUp() {
+    @BeforeEach
+    void setUp() {
         MockScheduled.countDownLatch = new CountDownLatch(1);
         MockScheduledWithProxy.countDownLatch = new CountDownLatch(1);
         MockPropertyScheduled.countDownLatch = new CountDownLatch(1);
     }
 
-    @After
-    public final void tearDown() {
+    @AfterEach
+    void tearDown() {
         if (injector != null) {
             stop(injector);
         }
     }
 
     @Test
-    public void schedulableShouldNotBeScheduledBeforeStart() throws Exception {
+    void schedulableShouldNotBeScheduledBeforeStart() throws Exception {
         injector = createInjector();
         injector.getInstance(MockScheduled.class);
         Thread.sleep(100);
         assertThat(MockScheduled.countDownLatch.getCount(), equalTo(1L));
     }
 
-    @Test(timeout = 5000)
-    public void schedulableShouldBeScheduledAfterStart() throws Exception {
+    @Test
+    @Timeout(5)
+    void schedulableShouldBeScheduledAfterStart() throws Exception {
         injector = createInjector(new AbstractModule() {
             @Override
             protected void configure() {
@@ -76,19 +78,21 @@ public class SchedulerSupportTest {
             }
         });
         start(injector);
-        MockScheduled.countDownLatch.await(5000, TimeUnit.MILLISECONDS);
+        assertTrue(MockScheduled.countDownLatch.await(5, TimeUnit.SECONDS));
     }
 
-    @Test(timeout = 5000)
-    public void schedulableAddedAfterStartShouldBeScheduledImmediately() throws Exception {
+    @Test
+    @Timeout(5)
+    void schedulableAddedAfterStartShouldBeScheduledImmediately() throws Exception {
         injector = createInjector();
         start(injector);
         injector.getInstance(MockScheduled.class);
-        MockScheduled.countDownLatch.await(5000, TimeUnit.MILLISECONDS);
+        assertTrue(MockScheduled.countDownLatch.await(5, TimeUnit.SECONDS));
     }
 
-    @Test(timeout = 5000)
-    public void schedulableShouldUsePropertyConfig() throws Exception {
+    @Test
+    @Timeout(5)
+    void schedulableShouldUsePropertyConfig() throws Exception {
         injector = createInjector(new AbstractModule() {
             @Override
             protected void configure() {
@@ -97,14 +101,14 @@ public class SchedulerSupportTest {
         });
         injector.getInstance(MockPropertyScheduled.class);
         start(injector);
-        MockPropertyScheduled.countDownLatch.await(5000, TimeUnit.MILLISECONDS);
+        assertTrue(MockPropertyScheduled.countDownLatch.await(5, TimeUnit.SECONDS));
     }
 
-    @Test(expected = FailedStartException.class)
-    public void schedulableShouldThrowExceptionWhenNoPropertyFound() {
+    @Test
+    void schedulableShouldThrowExceptionWhenNoPropertyFound() {
         injector = createInjector();
         injector.getInstance(MockPropertyScheduled.class);
-        start(injector);
+        assertThrows(FailedStartException.class, () -> start(injector));
     }
 
     // fails on Java 17+ due to protected access
@@ -175,5 +179,4 @@ public class SchedulerSupportTest {
             countDownLatch.countDown();
         }
     }
-
 }

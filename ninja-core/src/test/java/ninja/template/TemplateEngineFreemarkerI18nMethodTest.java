@@ -16,6 +16,8 @@
 
 package ninja.template;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.Appender;
 import freemarker.ext.beans.BeansWrapper;
 import freemarker.ext.beans.StringModel;
@@ -27,216 +29,126 @@ import ninja.Result;
 import ninja.i18n.Messages;
 import ninja.validation.ConstraintViolation;
 import ninja.validation.IsInteger;
-import org.hamcrest.CoreMatchers;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.*;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 
-import static org.junit.Assert.assertThat;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  *
  * @author ra
  */
-@RunWith(MockitoJUnitRunner.class)
-public class TemplateEngineFreemarkerI18nMethodTest {
+@ExtendWith(MockitoExtension.class)
+class TemplateEngineFreemarkerI18nMethodTest {
+    private static final Logger ROOT_LOGGER = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
 
     @Mock
     private Context context;
-    
+
     @Mock
     private Result result;
-    
+
     @Mock
     private Messages messages;
-    
-    @Rule 
-    public final ExpectedException thrown= ExpectedException.none();
-    
-    @Captor
-    private ArgumentCaptor<List<String>> listCaptor;
 
-    private TemplateEngineFreemarkerI18nMethod templateEngineFreemarkerI18nMethod;
+    @Mock
+    private Appender<ILoggingEvent> appender;
 
-    private Appender mockAppender;
-    
-    @Before
-    public final void before() {
-        templateEngineFreemarkerI18nMethod
-                = Mockito.spy(new TemplateEngineFreemarkerI18nMethod(
-                        messages, 
-                        context, 
-                        result));
-        
-        ch.qos.logback.classic.Logger root = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(ch.qos.logback.classic.Logger.ROOT_LOGGER_NAME);
-        mockAppender = Mockito.mock(Appender.class);
-        root.addAppender(mockAppender);
+    @InjectMocks
+    private TemplateEngineFreemarkerI18nMethod i18nMethod;
+
+    @BeforeEach
+    void addAppender() {
+        ROOT_LOGGER.addAppender(appender);
     }
-    
-    
-    @Test
-    public void testThatNoKeyYieldsException() throws Exception {
-        
-        List args = Collections.EMPTY_LIST;
-        
-        thrown.expect(TemplateModelException.class);
-        
-        templateEngineFreemarkerI18nMethod.exec(args);
-        
-    }
-    
-    @Test
-    public void testThatSingleKeyWithValueWorks() throws Exception {
 
-        Optional<Result> resultOptional = Optional.of(result);
-        
-        Mockito.when(
-                messages.get("my.message.key", context, resultOptional))
+    @AfterEach
+    void removeAppender() {
+        ROOT_LOGGER.detachAppender(appender);
+    }
+
+    @Test
+    void noKeyYieldsException() {
+        assertThrows(TemplateModelException.class, () -> i18nMethod.exec(List.of()));
+    }
+
+    @Test
+    void singleKeyWithValueWorks() throws Exception {
+        when(messages.get("my.message.key", context, Optional.of(result)))
                 .thenReturn(Optional.of("This simulates the translated message!"));
-        
-        List args = new ArrayList();
-        args.add(new SimpleScalar("my.message.key"));
-        
-        
-        TemplateModel returnValue 
-                = templateEngineFreemarkerI18nMethod.exec(args);
-        
-        assertThat(((SimpleScalar) returnValue).getAsString(), CoreMatchers.equalTo("This simulates the translated message!"));
-        
-        Mockito.verify(mockAppender, Mockito.never()).doAppend(ArgumentMatchers.any());
 
+        assertThat(translate(new SimpleScalar("my.message.key")), equalTo("This simulates the translated message!"));
+        verifyNothingIsLogged();
     }
-    
-    @Test
-    public void testThatSingleKeyWithMissingValueReturnsDefaultKey() throws Exception {
 
-        Optional<Result> resultOptional = Optional.of(result);
-        
-        Mockito.when(
-                messages.get("my.message.key", context, resultOptional))
-                .thenReturn(Optional.<String>empty());
-        
-        List args = new ArrayList();
-        args.add(new SimpleScalar("my.message.key"));
-        
-        
-        TemplateModel returnValue 
-                = templateEngineFreemarkerI18nMethod.exec(args);
-        
-        assertThat(((SimpleScalar) returnValue).getAsString(), CoreMatchers.equalTo("my.message.key"));
-        
-        // There must have been logged something because we did not find
-        // the value for the key...
-        Mockito.verify(mockAppender).doAppend(ArgumentMatchers.any());
-    }
-    
     @Test
-    public void testThatKeyWithPlaceholderWorks() throws Exception {
-        
-        Optional<Result> resultOptional = Optional.of(result);
-        
-        List args = new ArrayList();
-        args.add(new SimpleScalar("my.message.key"));
-        args.add(new SimpleScalar("1000"));
-        
-        Mockito.when(
-                messages.get(
-                        ArgumentMatchers.eq("my.message.key"),
-                        ArgumentMatchers.eq(context),
-                        ArgumentMatchers.eq(resultOptional),
-                        ArgumentMatchers.any(Object.class)))
+    void singleKeyWithMissingValueReturnsDefaultKey() throws Exception {
+        when(messages.get("my.message.key", context, Optional.of(result))).thenReturn(Optional.empty());
+
+        assertThat(translate(new SimpleScalar("my.message.key")), equalTo("my.message.key"));
+        verify(appender).doAppend(any());
+    }
+
+    @Test
+    void keyWithPlaceholderWorks() throws Exception {
+        when(messages.get(eq("my.message.key"), eq(context), eq(Optional.of(result)), any(Object.class)))
                 .thenReturn(Optional.of("This simulates the translated message number 1000!"));
-        
-        
-        TemplateModel returnValue 
-                = templateEngineFreemarkerI18nMethod.exec(args);
-        
-        assertThat(((SimpleScalar) returnValue).getAsString(), CoreMatchers.equalTo("This simulates the translated message number 1000!"));
-        
-        Mockito.verify(mockAppender, Mockito.never()).doAppend(ArgumentMatchers.any());
-    }
-    
-    @Test
-    public void testThatKeyWithPlaceholderReturnsDefaultKeyWhenKeyCannotBeFound() throws Exception {
-        
-        Optional<Result> resultOptional = Optional.of(result);
-        
-        List args = new ArrayList();
-        args.add(new SimpleScalar("my.message.key"));
-        args.add(new SimpleScalar("1000"));
-        
-        Mockito.when(
-                messages.get(
-                        ArgumentMatchers.eq("my.message.key"),
-                        ArgumentMatchers.eq(context),
-                        ArgumentMatchers.eq(resultOptional),
-                        ArgumentMatchers.any()))
-                .thenReturn(Optional.<String>empty());
-        
-        TemplateModel returnValue 
-                = templateEngineFreemarkerI18nMethod.exec(args);
-        
-        assertThat(((SimpleScalar) returnValue).getAsString(), CoreMatchers.equalTo("my.message.key"));
-        
-        // There must have been logged something because we did not find
-        // the value for the key...
-        Mockito.verify(mockAppender).doAppend(ArgumentMatchers.any());
-        
-    }
-    
-    @Test
-    public void testThatConstraintViolationWorks() throws Exception {
 
-        Optional<Result> resultOptional = Optional.of(result);
-        
-        Mockito.when(
-                messages.get(IsInteger.KEY, context, resultOptional))
-                .thenReturn(Optional.of("This simulates the translated message!"));
-        
-        ConstraintViolation violation = new ConstraintViolation(IsInteger.KEY, "theField", IsInteger.MESSAGE);
-        
-        List args = new ArrayList();
-        args.add(new StringModel(violation, new BeansWrapper()));
-        
-        
-        TemplateModel returnValue = templateEngineFreemarkerI18nMethod.exec(args);
-        
-        assertThat(((SimpleScalar) returnValue).getAsString(), CoreMatchers.equalTo("This simulates the translated message!"));
-        
-        Mockito.verify(mockAppender, Mockito.never()).doAppend(ArgumentMatchers.any());
-
+        assertThat(translate(new SimpleScalar("my.message.key"), new SimpleScalar("1000")),
+                equalTo("This simulates the translated message number 1000!"));
+        verifyNothingIsLogged();
     }
-    
-    @Test
-    public void testThatConstraintViolationWorksWithDefault() throws Exception {
 
-        Optional<Result> resultOptional = Optional.of(result);
-        
-        Mockito.when(
-                messages.get(IsInteger.KEY, context, resultOptional))
+    @Test
+    void keyWithPlaceholderReturnsDefaultKeyWhenKeyCannotBeFound() throws Exception {
+        when(messages.get(eq("my.message.key"), eq(context), eq(Optional.of(result)), any(Object.class)))
                 .thenReturn(Optional.empty());
-        
-        ConstraintViolation violation = new ConstraintViolation(IsInteger.KEY, "theField", IsInteger.MESSAGE);
-        
-        List args = new ArrayList();
-        args.add(new StringModel(violation, new BeansWrapper()));
-        
-        
-        TemplateModel returnValue = templateEngineFreemarkerI18nMethod.exec(args);
-        
-        assertThat(((SimpleScalar) returnValue).getAsString(), CoreMatchers.equalTo("theField must be an integer"));
-        
-        Mockito.verify(mockAppender, Mockito.never()).doAppend(ArgumentMatchers.any());
 
+        assertThat(translate(new SimpleScalar("my.message.key"), new SimpleScalar("1000")), equalTo("my.message.key"));
+        verify(appender).doAppend(any());
+    }
+
+    @Test
+    void constraintViolationWorks() throws Exception {
+        when(messages.get(IsInteger.KEY, context, Optional.of(result)))
+                .thenReturn(Optional.of("This simulates the translated message!"));
+
+        assertThat(translate(integerViolation()), equalTo("This simulates the translated message!"));
+        verifyNothingIsLogged();
+    }
+
+    @Test
+    void constraintViolationWorksWithDefault() throws Exception {
+        when(messages.get(IsInteger.KEY, context, Optional.of(result))).thenReturn(Optional.empty());
+
+        assertThat(translate(integerViolation()), equalTo("theField must be an integer"));
+        verifyNothingIsLogged();
+    }
+
+    private String translate(TemplateModel... args) throws TemplateModelException {
+        return ((SimpleScalar) i18nMethod.exec(List.of(args))).getAsString();
+    }
+
+    private static TemplateModel integerViolation() {
+        return new StringModel(new ConstraintViolation(IsInteger.KEY, "theField", IsInteger.MESSAGE), new BeansWrapper());
+    }
+
+    private void verifyNothingIsLogged() {
+        verify(appender, never()).doAppend(any());
     }
 }

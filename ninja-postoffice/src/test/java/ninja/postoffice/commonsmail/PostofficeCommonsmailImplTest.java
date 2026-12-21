@@ -16,19 +16,19 @@
 
 package ninja.postoffice.commonsmail;
 
-import static org.hamcrest.CoreMatchers.containsString;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertThrows;
-
 import ninja.postoffice.PostofficeConstant;
 import ninja.utils.NinjaMode;
 import ninja.utils.NinjaPropertiesImpl;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
+import static org.hamcrest.CoreMatchers.containsString;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-public class PostofficeCommonsmailImplTest {
+class PostofficeCommonsmailImplTest {
     @Test
-    public void prodRefusesCredentialsWithoutTls() {
+    void prodRefusesCredentialsWithoutTls() {
         NinjaPropertiesImpl props = smtpPropertiesWithCredentials(NinjaMode.prod);
 
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> create(props));
@@ -37,7 +37,7 @@ public class PostofficeCommonsmailImplTest {
     }
 
     @Test
-    public void prodRefusesCredentialsWhenStartTlsIsOptional() {
+    void prodRefusesCredentialsWhenStartTlsIsOptional() {
         NinjaPropertiesImpl props = smtpPropertiesWithCredentials(NinjaMode.prod);
         props.setProperty(PostofficeConstant.smtpStartTLS, "true");
 
@@ -45,41 +45,41 @@ public class PostofficeCommonsmailImplTest {
     }
 
     @Test
-    public void prodAcceptsCredentialsWhenStartTlsIsRequired() {
+    void prodAcceptsCredentialsWhenStartTlsIsRequired() {
         NinjaPropertiesImpl props = smtpPropertiesWithCredentials(NinjaMode.prod);
         props.setProperty(PostofficeConstant.smtpStartTLS, "true");
         props.setProperty(PostofficeConstant.smtpStartTLSRequired, "true");
 
-        create(props);
+        assertDoesNotThrow(() -> create(props));
     }
 
     @Test
-    public void prodAcceptsCredentialsOverImplicitTls() {
+    void prodAcceptsCredentialsOverImplicitTls() {
         NinjaPropertiesImpl props = smtpPropertiesWithCredentials(NinjaMode.prod);
         props.setProperty(PostofficeConstant.smtpSsl, "true");
 
-        create(props);
+        assertDoesNotThrow(() -> create(props));
     }
 
     @Test
-    public void prodAcceptsPlaintextCredentialsWhenAllowed() {
+    void prodAcceptsPlaintextCredentialsWhenAllowed() {
         NinjaPropertiesImpl props = smtpPropertiesWithCredentials(NinjaMode.prod);
         props.setProperty(PostofficeConstant.smtpPlaintextAuthAllowed, "true");
 
-        create(props);
+        assertDoesNotThrow(() -> create(props));
     }
 
     @Test
-    public void prodAcceptsPlaintextWithoutCredentials() {
+    void prodAcceptsPlaintextWithoutCredentials() {
         NinjaPropertiesImpl props = NinjaPropertiesImpl.builder().withMode(NinjaMode.prod).build();
         props.setProperty(PostofficeConstant.smtpHost, "localhost");
 
-        create(props);
+        assertDoesNotThrow(() -> create(props));
     }
 
     @Test
-    public void devAcceptsPlaintextCredentials() {
-        create(smtpPropertiesWithCredentials(NinjaMode.dev));
+    void devAcceptsPlaintextCredentials() {
+        assertDoesNotThrow(() -> create(smtpPropertiesWithCredentials(NinjaMode.dev)));
     }
 
     private static NinjaPropertiesImpl smtpPropertiesWithCredentials(NinjaMode mode) {
@@ -93,5 +93,4 @@ public class PostofficeCommonsmailImplTest {
     private static PostofficeCommonsmailImpl create(NinjaPropertiesImpl props) {
         return new PostofficeCommonsmailImpl(new CommonsmailHelperImpl(), props);
     }
-
 }

@@ -16,202 +16,73 @@
 
 package ninja.build;
 
-import com.google.code.tempusfugit.temporal.Timeout;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.OutputStream;
-import java.util.Arrays;
-import java.util.HashSet;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Set;
 
-import static com.google.code.tempusfugit.temporal.Duration.millis;
-import static com.google.code.tempusfugit.temporal.WaitFor.waitOrTimeout;
 import static ninja.maven.NinjaMavenPluginConstants.DEFAULT_EXCLUDE_PATTERNS;
 import static org.hamcrest.CoreMatchers.is;
-import static org.junit.Assert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
-public class WatchAndRestartMachineTest {
-    
+class WatchAndRestartMachineTest {
     @Test
-    public void run() throws Exception {
-        
-        File watchDir = new File("target/fake-watch-dir");
-        watchDir.mkdirs();
-        
-        File assetsDir = new File(watchDir, "assets");
-        assetsDir.mkdirs();
-        
-        // make sure file does not yet exist
-        File newTxtFile = new File(watchDir, "test.txt");
-        newTxtFile.delete();
-        
-        // file that would be excluded in assets directory, but we'll include a rule to include it
-        File newIncludedTxtFile = new File(assetsDir, "included.txt");
-        newIncludedTxtFile.delete();
-        
-        // make sure file does not yet exist
-        File newPngFile = new File(assetsDir, "test.png");
-        newPngFile.delete();
-        
+    void restartsWhenAFileThatIsNotExcludedChanges(@TempDir Path watchDir) throws Exception {
+        Path assetsDir = Files.createDirectory(watchDir.resolve("assets"));
+        Path txtFile = watchDir.resolve("test.txt");
+        Path excludedFile = assetsDir.resolve("test.png");
+        Path includedFile = assetsDir.resolve("included.txt");
         DelayedRestartTrigger restartTrigger = mock(DelayedRestartTrigger.class);
-        
-        final WatchAndRestartMachine watcher = new WatchAndRestartMachine(
-            watchDir.toPath(),
-            new HashSet<>(Arrays.asList("(.*)included.txt")),
-            new HashSet<>(Arrays.asList(DEFAULT_EXCLUDE_PATTERNS)),
-            restartTrigger
-        );
-        
+        WatchAndRestartMachine watcher = new WatchAndRestartMachine(
+                watchDir, Set.of("(.*)included.txt"), Set.of(DEFAULT_EXCLUDE_PATTERNS), restartTrigger);
         Thread watcherThread = new Thread(watcher);
         watcherThread.start();
-        
-        try {  
-            // add a new file
-            OutputStream os = new FileOutputStream(newTxtFile);
-            os.close();
 
-            // trigger should have been called soon
+        try {
+            Files.createFile(txtFile);
             verify(restartTrigger, timeout(10000)).trigger();
+            reset(restartTrigger);
 
-            Mockito.reset(restartTrigger);
-            
-            // modify the file
-            os = new FileOutputStream(newTxtFile);
-            os.write("Hello!".getBytes());
-            os.close();
+            Files.writeString(txtFile, "Hello!");
+            assertRestartTriggered(restartTrigger);
+            reset(restartTrigger);
 
-            // windows may mod a file more than once
-            verify(restartTrigger, timeout(10000).atLeast(1)).trigger();
-            verify(restartTrigger, atMost(2)).trigger();
+            Files.createFile(excludedFile);
+            verify(restartTrigger, after(500).never()).trigger();
 
-            Mockito.reset(restartTrigger);
-            
-            // use an excluded file and verify restart not called
-            
-            // add a new file
-            os = new FileOutputStream(newPngFile);
-            os.close();
+            Files.writeString(excludedFile, "Hello!");
+            verify(restartTrigger, after(500).never()).trigger();
 
-            // indicates exclusion rule for new files didn't work
-            verify(restartTrigger, after(500).times(0)).trigger();
-            
-            // modify the file
-            os = new FileOutputStream(newPngFile);
-            os.write("Hello!".getBytes());
-            os.close();
-
-            // indicates exclusion rule for modified files didn't work
-            verify(restartTrigger, after(500).times(0)).trigger();
-            
-            // add a new file
-            os = new FileOutputStream(newIncludedTxtFile);
-            os.close();
-
-            // indicates exclusion rule for new files didn't work
-            // windows may do 2 mods so we need to check range
-            verify(restartTrigger, timeout(10000).atLeast(1)).trigger();
-            verify(restartTrigger, atMost(2)).trigger();
-            
+            Files.createFile(includedFile);
+            assertRestartTriggered(restartTrigger);
         } finally {
             watcher.shutdown();
             watcherThread.interrupt();
         }
     }
-    
-    
-    /**
-     * Test of checkIfMatchesPattern method, of class WatchAndRestartMachine.
-     */
-    @Test
-    public void testCheckIfMatchesPatternAndAssetsAreIgnored() {
-        
-        Set<String> patterns 
-                = new HashSet<>(Arrays.asList(DEFAULT_EXCLUDE_PATTERNS));
-        
-        assertThat(
-                WatchAndRestartMachine.checkIfWouldBeExcluded(
-                        patterns, 
-                        "target" 
-                        + File.separator 
-                        + "classes" 
-                        + File.separator 
-                        + "assets" 
-                        + File.separator 
-                        + "js" 
-                        + File.separator 
-                        + "script.js"),
-                is(true));
-        
-        assertThat(
-                WatchAndRestartMachine.checkIfWouldBeExcluded(
-                        patterns, 
-                        File.separator 
-                        + "assets" 
-                        + File.separator),
-                is(true));
-        
-    }
-    
-    
-    @Test
-    public void testCheckIfMatchesPatternMachtesOfOtherStuff() {
-        
-        Set<String> patterns 
-                = new HashSet<>(Arrays.asList(DEFAULT_EXCLUDE_PATTERNS));
-        
-        assertThat(
-                WatchAndRestartMachine.checkIfWouldBeExcluded(
-                        patterns, 
-                        "target" 
-                        + File.separator 
-                        + "classes" 
-                        + File.separator 
-                        + "completelyDifferentPath"),
-                is(false));
 
-        
+    // Windows may report one change as two.
+    private static void assertRestartTriggered(DelayedRestartTrigger restartTrigger) {
+        verify(restartTrigger, timeout(10000).atLeast(1)).trigger();
+        verify(restartTrigger, atMost(2)).trigger();
     }
-    
-    
-    @Test
-    public void testCheckIfMatchesPatternAndFtlHtmlFilesAreIgnored() {
 
-        Set<String> patterns 
-                = new HashSet<>(Arrays.asList(DEFAULT_EXCLUDE_PATTERNS));
-        
-        assertThat(
-                WatchAndRestartMachine.checkIfWouldBeExcluded(
-                        patterns, 
-                        "target" 
-                        + File.separator 
-                        + "classes" 
-                        + File.separator 
-                        + "views" 
-                        + File.separator 
-                        + "ApplicationController" 
-                        + File.separator 
-                        + "index.ftl.html"),
-                is(true));
-        
-        assertThat(
-                WatchAndRestartMachine.checkIfWouldBeExcluded(
-                        patterns, 
-                        "target" 
-                        + File.separator 
-                        + "classes" 
-                        + File.separator 
-                        + "views" 
-                        + File.separator 
-                        + "ApplicationController" 
-                        + File.separator 
-                        + "index.ftl.html.bam"),
-                is(false));
- 
-        
+    @ParameterizedTest
+    @CsvSource({
+            "target/classes/assets/js/script.js, true",
+            "/assets/, true",
+            "target/classes/completelyDifferentPath, false",
+            "target/classes/views/ApplicationController/index.ftl.html, true",
+            "target/classes/views/ApplicationController/index.ftl.html.bam, false"
+    })
+    void excludesAssetsAndTemplatesByDefault(String path, boolean excluded) {
+        assertEquals(excluded, WatchAndRestartMachine.checkIfWouldBeExcluded(
+                Set.of(DEFAULT_EXCLUDE_PATTERNS), path.replace("/", File.separator)));
     }
-    
 }

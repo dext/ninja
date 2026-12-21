@@ -35,53 +35,45 @@
 
 package controllers;
 
-import static org.junit.Assert.assertEquals;
-import static org.mockito.Mockito.when;
-import ninja.Result;
-
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
-
 import dao.ArticleDao;
+import ninja.Result;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-@RunWith(MockitoJUnitRunner.class)
-public class ApiControllerMockTest {
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
+class ApiControllerMockTest {
     @Mock
     private ArticleDao articleDao;
-    
+
     private ApiController apiController;
-    
-    @Before
-    public final void setupTest() {
+
+    @BeforeEach
+    void setupTest() {
         apiController = new ApiController();
         apiController.articleDao = articleDao;
     }
-    
 
     @Test
-    public void testThatPostArticleReturnsOkWhenArticleDaoReturnsTrue() {
-
+    void postArticleReturnsOkWhenArticleDaoReturnsTrue() {
         when(articleDao.postArticle(null, null)).thenReturn(true);
-        
+
         Result result = apiController.postArticleJson(null, null);
-        
+
         assertEquals(200, result.getStatusCode());
-
     }
-    
+
     @Test
-    public void testThatPostArticleReturnsNotFoundWhenArticleDaoReturnsFalse() {
-
+    void postArticleReturnsNotFoundWhenArticleDaoReturnsFalse() {
         when(articleDao.postArticle(null, null)).thenReturn(false);
-        
+
         Result result = apiController.postArticleJson(null, null);
-        
+
         assertEquals(404, result.getStatusCode());
-
     }
-
 }
