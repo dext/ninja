@@ -54,10 +54,9 @@
         </dependency>
 
         <!-- Testing is mainly done by mockito: -->
-        <!-- Order of hamcrest first then junit is important -->
         <dependency>
             <groupId>org.hamcrest</groupId>
-            <artifactId>java-hamcrest</artifactId>
+            <artifactId>hamcrest</artifactId>
             <scope>compile</scope>
         </dependency>
         
@@ -67,14 +66,34 @@
         </dependency>
         
         <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>compile</scope>
+        </dependency>
+
+        <!-- DocTester creates a JUnit 4 rule in a field and asserts through org.junit.Assert, so
+             NinjaDocTester cannot be instantiated without this jar. Our own code must not use it. -->
+        <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>
-            <scope>compile</scope>
+            <scope>runtime</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.hamcrest</groupId>
+                    <artifactId>hamcrest-core</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
+            <scope>compile</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-junit-jupiter</artifactId>
             <scope>compile</scope>
         </dependency>
 
@@ -95,8 +114,20 @@
         <!-- A very nice abstraction for making selenum tests: -->
         <dependency>
             <groupId>org.fluentlenium</groupId>
-            <artifactId>fluentlenium-junit</artifactId>
+            <artifactId>fluentlenium-junit-jupiter</artifactId>
             <scope>compile</scope>
+            <!-- Maven ignores the exclusions in the root pom as soon as one is listed here. -->
+            <exclusions>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+                <!-- It asks for a JUnit 5 launcher, which does not work with JUnit 6. -->
+                <exclusion>
+                    <groupId>org.junit.platform</groupId>
+                    <artifactId>junit-platform-launcher</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.seleniumhq.selenium</groupId>

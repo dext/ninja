@@ -16,23 +16,20 @@
 
 package ninja;
 
+import ninja.session.Session;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
 import static org.hamcrest.CoreMatchers.equalTo;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.*;
 
-import ninja.session.Session;
-import ninja.utils.NinjaConstant;
-
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
-
-@RunWith(MockitoJUnitRunner.class)
-public class SecureFilterTest {
-
+@ExtendWith(MockitoExtension.class)
+class SecureFilterTest {
     @Mock
     private Context context;
 
@@ -41,7 +38,7 @@ public class SecureFilterTest {
 
     @Mock
     private FilterChain filterChain;
-    
+
     @Mock
     private Ninja ninja;
 
@@ -49,59 +46,45 @@ public class SecureFilterTest {
     private Result result;
 
     private SecureFilter secureFilter;
-    
-    
 
-    @Before
-    public final void setup() {
+    @BeforeEach
+    void setup() {
         secureFilter = new SecureFilter(ninja);
-        
-        when(result.getTemplate()).thenReturn(NinjaConstant.LOCATION_VIEW_FTL_HTML_FORBIDDEN);
-        when(ninja.getForbiddenResult(context)).thenReturn(result);
-
     }
 
     @Test
-    public void testSecureFilter() {
-
+    void requestWithoutSessionIsForbidden() {
+        when(ninja.getForbiddenResult(context)).thenReturn(result);
         when(context.getSession()).thenReturn(null);
 
-        // filter that
-        secureFilter.filter(filterChain, context);
+        assertSame(result, secureFilter.filter(filterChain, context));
 
         verifyNoInteractions(filterChain);
     }
 
     @Test
-    public void testSessionIsNotReturingWhenUserNameMissing() {
-
+    void sessionWithoutUsernameIsForbidden() {
+        when(ninja.getForbiddenResult(context)).thenReturn(result);
         when(context.getSession()).thenReturn(sessionCookie);
         when(sessionCookie.get(SecureFilter.USERNAME)).thenReturn(null);
 
-        // filter that
-        Result result = secureFilter.filter(filterChain, context);
+        assertSame(result, secureFilter.filter(filterChain, context));
 
-        assertEquals(NinjaConstant.LOCATION_VIEW_FTL_HTML_FORBIDDEN, result.getTemplate());
         verifyNoInteractions(filterChain);
     }
 
     @Test
-    public void testWorkingSessionWhenUsernameIsThere() {
-
+    void sessionWithAUsernamePasses() {
         when(context.getSession()).thenReturn(sessionCookie);
         when(sessionCookie.get(SecureFilter.USERNAME)).thenReturn("myname");
 
-        // filter that
         secureFilter.filter(filterChain, context);
 
         verify(filterChain).next(context);
     }
 
     @Test
-    public void testThatUSERNAMEIsCorrect() {
-
+    void usernameIsCorrect() {
         assertThat(SecureFilter.USERNAME, equalTo("username"));
-
     }
-
 }

@@ -24,8 +24,9 @@ import java.util.Map.Entry;
 import ninja.utils.NinjaTestServer;
 
 import org.apache.http.client.utils.URIBuilder;
-import org.junit.After;
-import org.junit.Before;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 
 import com.devbliss.doctest.DocTest;
 
@@ -36,6 +37,9 @@ import com.devbliss.doctest.DocTest;
  * 
  * Superclass for doctests that require a running server. Uses {@link NinjaTest} for the server
  * stuff.
+ * <p>
+ * DocTest marks its own lifecycle methods with JUnit 4 annotations, which Jupiter ignores. This class calls
+ * them instead.
  * 
  * @author hschuetz
  * 
@@ -47,16 +51,22 @@ public abstract class NinjaApiDocTest extends DocTest {
     public NinjaApiDocTest() {
     }
 
-    @Before
+    @BeforeEach
     public final void startServerInTestMode() {
+        ensureDocTestClassSet();
         ninjaTestServer = NinjaTestServer.builder().build();
     }
 
-    @After
+    @AfterEach
     public final void shutdownServer() {
         if (ninjaTestServer != null) {
             ninjaTestServer.shutdown();
         }
+    }
+
+    @AfterAll
+    static void writeDocumentation() throws Exception {
+        finishDocTest();
     }
 
     public URI buildUri(String relativePath, Map<String, String> parameters) throws URISyntaxException {

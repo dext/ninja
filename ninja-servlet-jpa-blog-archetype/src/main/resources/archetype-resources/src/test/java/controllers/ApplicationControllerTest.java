@@ -35,39 +35,33 @@
 
 package controllers;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import ninja.NinjaTest;
-
-import org.junit.Before;
-import org.junit.Test;
-
 import com.google.inject.Injector;
-
 import dao.ArticleDao;
+import ninja.NinjaTest;
+import org.junit.jupiter.api.Test;
 
-public class ApplicationControllerTest extends NinjaTest {
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+class ApplicationControllerTest extends NinjaTest {
     @Test
-    public void testThatSetupInitializationCreatesTheTestUsers(){
+    void setupInitializationCreatesTheTestUsers() {
         // Get the application injector
         Injector applicationInjector = getInjector();
         // Access internal dao
         ArticleDao articleDao = applicationInjector.getInstance(ArticleDao.class);
         // check that articles are setup
-        assertEquals(articleDao.getAllArticles().articles.size(), 3);
+        assertEquals(3, articleDao.getAllArticles().articles.size());
     }
 
     @Test
-    public void testThatHomepageWorks() {
-
+    void homepageWorks() {
         // /redirect will send a location: redirect in the headers
         String result = ninjaTestBrowser.makeRequest(getServerAddress() + "/");
 
         // If the redirect has worked we must see the following text
         // from the index screen:
-        assertTrue(result.contains("second"));
-
+        assertThat(result, containsString("second"));
     }
-
 }

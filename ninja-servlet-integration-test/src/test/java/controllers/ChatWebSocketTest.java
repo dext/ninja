@@ -20,7 +20,6 @@ import com.neovisionaries.ws.client.OpeningHandshakeException;
 import com.neovisionaries.ws.client.WebSocket;
 import com.neovisionaries.ws.client.WebSocketAdapter;
 import com.neovisionaries.ws.client.WebSocketCloseCode;
-import com.neovisionaries.ws.client.WebSocketException;
 import com.neovisionaries.ws.client.WebSocketFactory;
 import java.io.IOException;
 import java.util.UUID;
@@ -28,110 +27,87 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import ninja.RecycledNinjaServerTester;
-import static org.hamcrest.CoreMatchers.is;
-import static org.hamcrest.CoreMatchers.nullValue;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-public class ChatWebSocketTest extends RecycledNinjaServerTester {
-    
-    public String withBaseWebSocketUrl(String path) {
-        return withBaseUrl(path).replace("http://", "ws://");
+import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class ChatWebSocketTest extends RecycledNinjaServerTester {
+    private WebSocket ws;
+
+    @BeforeEach
+    void createSocket() throws IOException {
+        ws = createSocket("/chat");
     }
-    
+
+    @AfterEach
+    void disconnect() {
+        ws.disconnect(WebSocketCloseCode.NORMAL);
+    }
+
+    private WebSocket createSocket(String path) throws IOException {
+        return new WebSocketFactory().createSocket(withBaseUrl(path).replace("http://", "ws://"));
+    }
+
     @Test
-    public void handshakeUnauthorized() throws IOException, WebSocketException {
-        String url = withBaseWebSocketUrl("/chat?status=401");
-        WebSocket ws = new WebSocketFactory().createSocket(url);
+    void handshakeUnauthorized() throws IOException {
+        WebSocket unauthorized = createSocket("/chat?status=401");
         try {
-            ws.connect();
-            fail("should have failed with a 401");
-        } catch (OpeningHandshakeException e) {
+            OpeningHandshakeException e = assertThrows(OpeningHandshakeException.class, unauthorized::connect);
             assertThat(e.getStatusLine().getStatusCode(), is(401));
         } finally {
-            ws.disconnect(WebSocketCloseCode.NORMAL);
+            unauthorized.disconnect(WebSocketCloseCode.NORMAL);
         }
     }
-    
+
     @Test
-    public void sendAndReceiveText() throws IOException, WebSocketException, InterruptedException {
+    void sendAndReceiveText() throws Exception {
         String chatId = UUID.randomUUID().toString();
-        String url = withBaseWebSocketUrl("/chat");
-        WebSocket ws = new WebSocketFactory().createSocket(url);
-        try {
-            ws.addHeader("X-Chat-Id", chatId);
-            ws.connect();
-            BlockingQueue<String> received = new LinkedBlockingQueue<>();
-            ws.addListener(new WebSocketAdapter() {
-                @Override
-                public void onTextMessage(WebSocket ws, String text) throws Exception {
-                    received.put(text);
-                }
-            });
-            
-            ws.sendText("chat-id");
-            
-            String reply = received.poll(2L, TimeUnit.SECONDS);
-            
-            assertThat(reply, is(chatId));
-        } finally {
-            ws.disconnect(WebSocketCloseCode.NORMAL);
-        }
+        ws.addHeader("X-Chat-Id", chatId);
+        ws.connect();
+        BlockingQueue<String> received = new LinkedBlockingQueue<>();
+        ws.addListener(new WebSocketAdapter() {
+            @Override
+            public void onTextMessage(WebSocket websocket, String text) throws Exception {
+                received.put(text);
+            }
+        });
+
+        ws.sendText("chat-id");
+
+        assertThat(received.poll(2L, TimeUnit.SECONDS), is(chatId));
     }
-    
+
     @Test
-    public void sendAndReceiveBinary() throws IOException, WebSocketException, InterruptedException {
+    void sendAndReceiveBinary() throws Exception {
         String chatId = UUID.randomUUID().toString();
-        String url = withBaseWebSocketUrl("/chat");
-        WebSocket ws = new WebSocketFactory().createSocket(url);
-        try {
-            ws.addHeader("X-Chat-Id", chatId);
-            ws.connect();
-            BlockingQueue<byte[]> received = new LinkedBlockingQueue<>();
-            ws.addListener(new WebSocketAdapter() {
-                @Override
-                public void onBinaryMessage(WebSocket websocket, byte[] binary) throws Exception {
-                    received.put(binary);
-                }
-            });
-            
-            ws.sendText("binary1");
-            
-            byte[] reply = received.poll(2L, TimeUnit.SECONDS);
-            
-            assertThat(reply, is(ChatWebSocket.BINARY1));
-        } finally {
-            ws.disconnect(WebSocketCloseCode.NORMAL);
-        }
+        ws.addHeader("X-Chat-Id", chatId);
+        ws.connect();
+        BlockingQueue<byte[]> received = new LinkedBlockingQueue<>();
+        ws.addListener(new WebSocketAdapter() {
+            @Override
+            public void onBinaryMessage(WebSocket websocket, byte[] binary) throws Exception {
+                received.put(binary);
+            }
+        });
+
+        ws.sendText("binary1");
+
+        assertThat(received.poll(2L, TimeUnit.SECONDS), is(ChatWebSocket.BINARY1));
     }
-    
-    @Test
-    public void supportedProtocol() throws IOException, WebSocketException {
-        String url = withBaseWebSocketUrl("/chat");
-        WebSocket ws = new WebSocketFactory().createSocket(url);
-        try {
-            ws.addProtocol("chat");
-            ws.connect();
-            
-            assertThat(ws.getAgreedProtocol(), is("chat"));
-        } finally {
-            ws.disconnect(WebSocketCloseCode.NORMAL);
-        }
+
+    @ParameterizedTest
+    @CsvSource({"chat, chat", "chat2,"})
+    void agreesOnASupportedProtocolOnly(String requestedProtocol, String agreedProtocol) throws Exception {
+        ws.addProtocol(requestedProtocol);
+        ws.connect();
+
+        assertThat(ws.getAgreedProtocol(), is(agreedProtocol));
     }
-    
-    @Test
-    public void unsupportedProtocol() throws IOException, WebSocketException {
-        String url = withBaseWebSocketUrl("/chat");
-        WebSocket ws = new WebSocketFactory().createSocket(url);
-        try {
-            ws.addProtocol("chat2");
-            ws.connect();
-            
-            assertThat(ws.getAgreedProtocol(), is(nullValue()));
-        } finally {
-            ws.disconnect(WebSocketCloseCode.NORMAL);
-        }
-    }
-    
+
 }

@@ -19,96 +19,87 @@ package ninja.standalone;
 import java.util.Optional;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaMode;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.endsWith;
-import static org.hamcrest.CoreMatchers.startsWith;
-
-import org.junit.Test;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.nullValue;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
+import static org.hamcrest.CoreMatchers.startsWith;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-public class AbstractStandaloneTest {
+class AbstractStandaloneTest {
+    @AfterEach
+    void clearSystemProperties() {
+        System.clearProperty(NinjaConstant.MODE_KEY_NAME);
+        System.clearProperty(Standalone.KEY_NINJA_HOST);
+        System.clearProperty(Standalone.KEY_NINJA_PORT);
+        System.clearProperty(Standalone.KEY_NINJA_CONTEXT_PATH);
+        System.clearProperty(Standalone.KEY_NINJA_IDLE_TIMEOUT);
+    }
 
     @Test
-    public void ninjaModeOnConstructor() {
+    void ninjaModeOnConstructor() {
         System.setProperty(NinjaConstant.MODE_KEY_NAME, "dev");
-        
+
         MockStandalone standalone = new MockStandalone();
-        
+
         assertThat(standalone.getNinjaMode(), is(NinjaMode.dev));
     }
-    
+
     @Test
-    public void manuallySetExternalConfiguration() throws Exception {
-        
+    void manuallySetExternalConfiguration() throws Exception {
         MockStandalone standalone = new MockStandalone()
                 .externalConfigurationPath("conf/standalone.conf");
-        
+
         // port is still null (before configuration)
         assertThat(standalone.getPort(), is(nullValue()));
-        
+
         standalone.configure();
-        
+
         // ninja.port in explicit external config worked to override default
         assertThat(standalone.getPort(), is(9000));
     }
-    
-    @Test
-    public void configurationPropertyPriority() throws Exception {
-        
-        MockStandalone standalone;
-        
-        standalone = new MockStandalone()
-                .configure();
-        
-        // defaultValue
-        assertThat(standalone.getNinjaMode(), is(NinjaMode.prod));
-        assertThat(standalone.getExternalConfigurationPath(), is(Optional.empty()));
-        assertThat(standalone.getContextPath(), is(Standalone.DEFAULT_CONTEXT_PATH));
-        assertThat(standalone.getHost(), is(Standalone.DEFAULT_HOST));
-        assertThat(standalone.getPort(), is(Standalone.DEFAULT_PORT));
-        assertThat(standalone.getIdleTimeout(), is(Standalone.DEFAULT_IDLE_TIMEOUT));
 
-        
-        // configProperty > defaultValue
-        standalone = new MockStandalone()
+    @Test
+    void defaultsAreUsedWhenNothingIsConfigured() throws Exception {
+        MockStandalone standalone = new MockStandalone().configure();
+
+        assertThat(standalone.getExternalConfigurationPath(), is(Optional.empty()));
+        assertSettings(standalone, NinjaMode.prod, Standalone.DEFAULT_CONTEXT_PATH, Standalone.DEFAULT_HOST,
+                Standalone.DEFAULT_PORT, Standalone.DEFAULT_IDLE_TIMEOUT);
+    }
+
+    @Test
+    void externalConfigurationWinsOverDefaults() throws Exception {
+        MockStandalone standalone = new MockStandalone()
                 .externalConfigurationPath("conf/standalone.conf")
                 .configure();
-        
-        assertThat(standalone.getNinjaMode(), is(NinjaMode.prod));
-        assertThat(standalone.getExternalConfigurationPath().get(), is("conf/standalone.conf"));
-        assertThat(standalone.getContextPath(), is("/mycontext"));
-        assertThat(standalone.getHost(), is("1.1.1.1"));
-        assertThat(standalone.getPort(), is(9000));
-        assertThat(standalone.getIdleTimeout(), is(60000L));
-        
-        
-        // systemProperty > configProperty
-        System.setProperty(NinjaConstant.MODE_KEY_NAME, "dev");
-        System.setProperty(Standalone.KEY_NINJA_HOST, "2.2.2.2");
-        System.setProperty(Standalone.KEY_NINJA_PORT, "9001");
-        System.setProperty(Standalone.KEY_NINJA_CONTEXT_PATH, "/yourcontext");
-        System.setProperty(Standalone.KEY_NINJA_IDLE_TIMEOUT, "80000");
-        
-        try {
-            standalone = new MockStandalone()
-                    .externalConfigurationPath("conf/standalone.conf")
-                    .configure();
-            
-            assertThat(standalone.getNinjaMode(), is(NinjaMode.dev));
-            assertThat(standalone.getExternalConfigurationPath().get(), is("conf/standalone.conf"));
-            assertThat(standalone.getContextPath(), is("/yourcontext"));
-            assertThat(standalone.getHost(), is("2.2.2.2"));
-            assertThat(standalone.getPort(), is(9001));
-            assertThat(standalone.getIdleTimeout(), is(80000L));
-            
-            
-            
-            // currentValue > systemProperty
-            standalone = new MockStandalone()
+
+        assertThat(standalone.getExternalConfigurationPath(), is(Optional.of("conf/standalone.conf")));
+        assertSettings(standalone, NinjaMode.prod, "/mycontext", "1.1.1.1", 9000, 60000L);
+    }
+
+    @Test
+    void systemPropertiesWinOverTheExternalConfiguration() throws Exception {
+        setSystemProperties();
+
+        MockStandalone standalone = new MockStandalone()
+                .externalConfigurationPath("conf/standalone.conf")
+                .configure();
+
+        assertThat(standalone.getExternalConfigurationPath(), is(Optional.of("conf/standalone.conf")));
+        assertSettings(standalone, NinjaMode.dev, "/yourcontext", "2.2.2.2", 9001, 80000L);
+    }
+
+    @Test
+    void explicitValuesWinOverSystemProperties() throws Exception {
+        setSystemProperties();
+
+        MockStandalone standalone = new MockStandalone()
                 .externalConfigurationPath("conf/standalone.conf")
                 .host("3.3.3.3")
                 .port(9002)
@@ -116,174 +107,151 @@ public class AbstractStandaloneTest {
                 .idleTimeout(70000L)
                 .ninjaMode(NinjaMode.test)
                 .configure();
-        
-            
-            assertThat(standalone.getNinjaMode(), is(NinjaMode.test));
-            assertThat(standalone.getExternalConfigurationPath().get(), is("conf/standalone.conf"));
-            assertThat(standalone.getContextPath(), is("/othercontext"));
-            assertThat(standalone.getHost(), is("3.3.3.3"));
-            assertThat(standalone.getPort(), is(9002));
-            assertThat(standalone.getIdleTimeout(), is(70000L));
-            
-        } finally {
-            System.clearProperty(Standalone.KEY_NINJA_HOST);
-            System.clearProperty(Standalone.KEY_NINJA_PORT);
-            System.clearProperty(Standalone.KEY_NINJA_CONTEXT_PATH);
-            System.clearProperty(Standalone.KEY_NINJA_IDLE_TIMEOUT);
-        }
+
+        assertThat(standalone.getExternalConfigurationPath(), is(Optional.of("conf/standalone.conf")));
+        assertSettings(standalone, NinjaMode.test, "/othercontext", "3.3.3.3", 9002, 70000L);
     }
-    
-    
+
+    private static void setSystemProperties() {
+        System.setProperty(NinjaConstant.MODE_KEY_NAME, "dev");
+        System.setProperty(Standalone.KEY_NINJA_HOST, "2.2.2.2");
+        System.setProperty(Standalone.KEY_NINJA_PORT, "9001");
+        System.setProperty(Standalone.KEY_NINJA_CONTEXT_PATH, "/yourcontext");
+        System.setProperty(Standalone.KEY_NINJA_IDLE_TIMEOUT, "80000");
+    }
+
+    private static void assertSettings(MockStandalone standalone, NinjaMode mode, String contextPath, String host,
+            Integer port, Long idleTimeout) {
+        assertThat(standalone.getNinjaMode(), is(mode));
+        assertThat(standalone.getContextPath(), is(contextPath));
+        assertThat(standalone.getHost(), is(host));
+        assertThat(standalone.getPort(), is(port));
+        assertThat(standalone.getIdleTimeout(), is(idleTimeout));
+    }
+
     @Test
-    public void ninjaPropertiesThrowsExceptionUntilConfigured() throws Exception {
-        
+    void ninjaPropertiesThrowsExceptionUntilConfigured() throws Exception {
         MockStandalone standalone = new MockStandalone()
                 .externalConfigurationPath("conf/standalone.conf");
-        
-        try {
-            standalone.getNinjaProperties();
-            fail("exception expected");
-        } catch (IllegalStateException e) {
-            assertThat(e.getMessage(), containsString("configure() not called"));
-        }
-        
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> standalone.getNinjaProperties());
+        assertThat(e.getMessage(), containsString("configure() not called"));
+
         standalone.configure();
-        
+
         assertThat(standalone.getNinjaProperties(), is(not(nullValue())));
     }
-    
-    
+
     @Test
-    public void urlUsesLocalhostInLieuOfNull() throws Exception {
-        
+    void urlUsesLocalhostInLieuOfNull() throws Exception {
         MockStandalone standalone = new MockStandalone()
                 .configure();
-        
+
         assertThat(standalone.getServerUrls().get(0), is("http://localhost:8080"));
         assertThat(standalone.getBaseUrls().get(0), is("http://localhost:8080"));
     }
-    
+
     @Test
-    public void urlIncludesContext() throws Exception {
-        
+    void urlIncludesContext() throws Exception {
         MockStandalone standalone = new MockStandalone()
                 .host("1.1.1.1")
                 .contextPath("/mycontext")
                 .configure();
-        
+
         assertThat(standalone.getServerUrls().get(0), is("http://1.1.1.1:8080"));
         assertThat(standalone.getBaseUrls().get(0), is("http://1.1.1.1:8080/mycontext"));
     }
-    
+
     @Test
-    public void urlExcludesWellKnownPorts() throws Exception {
-        
+    void urlExcludesWellKnownPorts() throws Exception {
         MockStandalone standalone = new MockStandalone()
                 .host("1.1.1.1")
                 .port(80)
                 .contextPath("/mycontext")
                 .configure();
-        
+
         assertThat(standalone.getServerUrls().get(0), is("http://1.1.1.1"));
         assertThat(standalone.getBaseUrls().get(0), is("http://1.1.1.1/mycontext"));
     }
-    
+
     @Test
-    public void ninjaPropertiesServerNameSetAfterConfigure() throws Exception {
-        
+    void ninjaPropertiesServerNameSetAfterConfigure() throws Exception {
         MockStandalone standalone = new MockStandalone()
                 .host("1.1.1.1")
                 .configure();
-        
+
         assertThat(standalone.getNinjaProperties().get(NinjaConstant.serverName), is("http://1.1.1.1:8080"));
-        
     }
-    
+
     @Test
-    public void ninjaPropertiesServerNameSetButOnlyIfNotInConfigFile() throws Exception {
-        
+    void ninjaPropertiesServerNameSetButOnlyIfNotInConfigFile() throws Exception {
         MockStandalone standalone = new MockStandalone()
                 .externalConfigurationPath("conf/standalone.with.servername.conf")
                 .host("1.1.1.1")
                 .configure();
-        
+
         assertThat(standalone.getNinjaProperties().get(NinjaConstant.serverName), is("http://www.example.com:8080"));
-        
     }
-    
+
     @Test
-    public void injectorOnlyAvailableAfterStart() throws Exception {
-        
+    void injectorOnlyAvailableAfterStart() throws Exception {
         MockStandalone standalone = new MockStandalone();
-        
-        try {
-            standalone.getInjector();
-            fail("exception expected");
-        } catch (IllegalStateException e) {
-            assertThat(e.getMessage(), containsString("start() not called"));
-        }
-        
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> standalone.getInjector());
+        assertThat(e.getMessage(), containsString("start() not called"));
+
         standalone.start();
-        
+
         assertThat(standalone.getInjector(), is(not(nullValue())));
     }
-    
+
     @Test
-    public void validateContextPath() throws Exception {
-        
+    void validateContextPath() throws Exception {
         MockStandalone standalone = new MockStandalone()
             .externalConfigurationPath("conf/standalone.with.badcontext.conf");
-        
-        try {
-            standalone.configure();
-            fail("exception expected");
-        } catch (IllegalArgumentException e) {
-            assertThat(e.getMessage(), containsString("context"));
-        }
-        
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> standalone.configure());
+        assertThat(e.getMessage(), containsString("context"));
+
         standalone.contextPath("/goodcontext").configure();
     }
-    
+
     @Test
-    public void noPortsEnabled() throws Exception {
-        try {
-            MockStandalone standalone = new MockStandalone()
-                    .port(-1)
-                    .configure();
-            fail("exception expected");
-        } catch (IllegalStateException e) {
-            assertThat(e.getMessage(), containsString("ports were disabled"));
-        }
+    void noPortsEnabled() throws Exception {
+        MockStandalone standalone = new MockStandalone().port(-1);
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, standalone::configure);
+        assertThat(e.getMessage(), containsString("ports were disabled"));
     }
-    
+
     @Test
-    public void randomPortAssigned() throws Exception {
+    void randomPortAssigned() throws Exception {
         MockStandalone standalone = new MockStandalone()
                 .port(0)
                 .configure();
-        
+
         assertThat(standalone.getPort(), is(not(0)));
         assertThat(standalone.isPortEnabled(), is(true));
         assertThat(standalone.isSslPortEnabled(), is(false));
     }
-    
+
     @Test
-    public void sslRandomPortAssigned() throws Exception {
+    void sslRandomPortAssigned() throws Exception {
         MockStandalone standalone = new MockStandalone()
                 .port(-1)
                 .sslPort(0)
                 .configure();
-        
+
         assertThat(standalone.getSslPort(), is(not(0)));
     }
-    
+
     @Test
-    public void sslConfiguration() throws Exception {
+    void sslConfiguration() throws Exception {
         MockStandalone standalone = new MockStandalone()
                 .port(-1)
                 .sslPort(8443)
                 .start();
-        
+
         assertThat(standalone.getSslPort(), is(not(0)));
         assertThat(standalone.isPortEnabled(), is(false));
         assertThat(standalone.isSslPortEnabled(), is(true));
@@ -291,5 +259,4 @@ public class AbstractStandaloneTest {
         assertThat(standalone.getServerUrls().get(0), endsWith(":8443"));
         assertThat(standalone.getServerUrls().get(0), startsWith("https://"));
     }
-
 }

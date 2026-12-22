@@ -16,12 +16,13 @@
 
 package ninja.bodyparser;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.junit.Assert.assertThat;
-
+import com.google.common.collect.Lists;
+import com.google.inject.AbstractModule;
+import com.google.inject.Guice;
+import com.google.inject.Injector;
+import com.google.inject.multibindings.Multibinder;
 import java.util.Collections;
 import java.util.List;
-
 import ninja.Router;
 import ninja.RouterImpl;
 import ninja.i18n.Lang;
@@ -31,20 +32,15 @@ import ninja.utils.LoggerProvider;
 import ninja.utils.NinjaMode;
 import ninja.utils.NinjaProperties;
 import ninja.utils.NinjaPropertiesImpl;
-
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 
-import com.google.common.collect.Lists;
-import com.google.inject.AbstractModule;
-import com.google.inject.Guice;
-import com.google.inject.Injector;
-import com.google.inject.multibindings.Multibinder;
+import static org.hamcrest.CoreMatchers.equalTo;
+import static org.hamcrest.MatcherAssert.assertThat;
 
-public class BodyParserEngineManagerImplTest {
-
+class BodyParserEngineManagerImplTest {
     @Test
-    public void testContentTypes() {
+    void contentTypes() {
         List<String> types = Lists.newArrayList(createBodyParserEngineManager().getContentTypes());
         Collections.sort(types);
         assertThat(types.toString(),
@@ -59,23 +55,20 @@ public class BodyParserEngineManagerImplTest {
         return Guice.createInjector(new AbstractModule() {
             @Override
             protected void configure() {
-
                 bind(Logger.class).toProvider(LoggerProvider.class);
                 bind(Lang.class).to(LangImpl.class);
-                
+
                 Multibinder.newSetBinder(binder(), ParamParser.class);
                 bind(Router.class).to(RouterImpl.class);
 
                 bind(BodyParserEnginePost.class);
                 bind(BodyParserEngineJson.class);
                 bind(BodyParserEngineXml.class);
-                
+
                 bind(NinjaProperties.class).toInstance(NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build());
 
                 for (Class<?> clazz : toBind) {
-
                     bind(clazz);
-
                 }
             }
         });

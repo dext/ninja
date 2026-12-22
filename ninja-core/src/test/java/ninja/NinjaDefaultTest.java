@@ -27,31 +27,41 @@ import ninja.utils.Message;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
 import ninja.utils.ResultHandler;
-import org.hamcrest.CoreMatchers;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
-import org.mockito.Captor;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
+import java.util.stream.Stream;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@RunWith(MockitoJUnitRunner.class)
-public class NinjaDefaultTest {
-
+@ExtendWith(MockitoExtension.class)
+class NinjaDefaultTest {
     @Mock
-    private LifecycleService lifecylceService;
+    private LifecycleService lifecycleService;
 
     @Mock
     private ResultHandler resultHandler;
@@ -71,614 +81,332 @@ public class NinjaDefaultTest {
     @Mock
     private NinjaProperties ninjaProperties;
 
+    @Mock
     private Route route;
-
-    @Captor
-    private ArgumentCaptor<Result> resultCaptor;
 
     private NinjaDefault ninjaDefault;
 
-    @Before
-    public final void before() {
-
-        ninjaDefault = Mockito.spy(new NinjaDefault());
-        ninjaDefault.lifecycleService = lifecylceService;
+    @BeforeEach
+    void before() {
+        ninjaDefault = spy(new NinjaDefault());
+        ninjaDefault.lifecycleService = lifecycleService;
         ninjaDefault.resultHandler = resultHandler;
         ninjaDefault.router = router;
         ninjaDefault.messages = messages;
         ninjaDefault.ninjaProperties = ninjaProperties;
 
-        // Just a dummy to make logging work without
-        // Null pointer exceptions.
-        route = Mockito.mock(Route.class);
-
-        Mockito.when(contextImpl.getRequestPath()).thenReturn("/path");
-        Mockito.when(contextImpl.getRoute()).thenReturn(route);
-
-        Mockito.when(contextImpl.getMethod()).thenReturn("httpMethod");
-        Mockito.when(contextImpl.getRequestPath()).thenReturn("requestPath");
-        Mockito.when(router.getRouteFor(ArgumentMatchers.eq("httpMethod"), ArgumentMatchers.eq("requestPath"))).thenReturn(route);
-
+        // Only needed by the tests that log the request.
+        lenient().when(contextImpl.getRoute()).thenReturn(route);
+        lenient().when(contextImpl.getMethod()).thenReturn("httpMethod");
+        lenient().when(contextImpl.getRequestPath()).thenReturn("requestPath");
     }
 
-    @Test
-    public void testOnRouteRequestWhenEverythingWorks() {
-
-        FilterChain filterChain = Mockito.mock(FilterChain.class);
-        Mockito.when(route.getFilterChain()).thenReturn(filterChain);
-
-        Result result = Mockito.mock(Result.class);
-        Mockito.when(filterChain.next(contextImpl)).thenReturn(result);
-
-        ninjaDefault.onRouteRequest(contextImpl);
-
-        verify(contextImpl).setRoute(route);
-        verify(resultHandler).handleResult(result, contextImpl);
-
-        verify(ninjaDefault, Mockito.never()).getInternalServerErrorResult(any(Context.class), any(Exception.class), any(Result.class));
-        verify(ninjaDefault, Mockito.never()).getBadRequestResult(any(Context.class), any(BadRequestException.class));
-        verify(ninjaDefault, Mockito.never()).getForbiddenResult(any(Context.class), any(ForbiddenRequestException.class));
-        verify(ninjaDefault, Mockito.never()).getNotFoundResult(any(Context.class), any(RequestNotFoundException.class));
-        verify(ninjaDefault, Mockito.never()).getNotFoundResult(any(Context.class));
+    private FilterChain routeRequestTo(Route route) {
+        FilterChain filterChain = mock(FilterChain.class);
+        when(router.getRouteFor("httpMethod", "requestPath")).thenReturn(route);
+        when(route.getFilterChain()).thenReturn(filterChain);
+        return filterChain;
     }
 
-    @Test
-    public void testOnRouteRequestWhenException() {
-
-        Exception exception
-                = new RuntimeException("That's a very generic exception that should be handled by onError!");
-
-        FilterChain filterChain = Mockito.mock(FilterChain.class);
-        Mockito.when(route.getFilterChain()).thenReturn(filterChain);
-
-        Mockito.when(filterChain.next(contextImpl)).thenThrow(exception);
-
-        ninjaDefault.onRouteRequest(contextImpl);
-
-        verify(ninjaDefault).getInternalServerErrorResult(contextImpl, exception, null);
-
-    }
-
-    @Test
-    public void testOnRouteRequestWhenInternalServerErrorException() {
-
-        FilterChain filterChain = Mockito.mock(FilterChain.class);
-        Mockito.when(route.getFilterChain()).thenReturn(filterChain);
-
-        InternalServerErrorException internalServerErrorException
-                = new InternalServerErrorException("That's an InternalServerErrorException that should be handled by onError!");
-
-        Mockito.when(filterChain.next(contextImpl)).thenThrow(internalServerErrorException);
-
-        ninjaDefault.onRouteRequest(contextImpl);
-
-        verify(ninjaDefault).getInternalServerErrorResult(contextImpl, internalServerErrorException, null);
-
-    }
-
-    @Test
-    public void testOnRouteRequestWhenInternalServerErrorExceptionInDiagnosticMode() {
-
-        FilterChain filterChain = Mockito.mock(FilterChain.class);
-        Mockito.when(route.getFilterChain()).thenReturn(filterChain);
-
-        InternalServerErrorException internalServerErrorException
-                = new InternalServerErrorException("That's an InternalServerErrorException that should be handled by onError!");
-
-        Mockito.when(filterChain.next(contextImpl)).thenThrow(internalServerErrorException);
+    private void enableDiagnostics() {
         when(ninjaProperties.isDev()).thenReturn(true);
         when(ninjaProperties.getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, true)).thenReturn(true);
+    }
 
-        ninjaDefault.onRouteRequest(contextImpl);
+    /**
+     * The errors that have a page of their own, each with an exception that a route throws and one to get the result for.
+     */
+    enum ErrorKind {
+        INTERNAL_SERVER_ERROR(
+                new InternalServerErrorException("That's an InternalServerErrorException that should be handled by onError!"),
+                new Exception("not important"),
+                (ninja, context, e) -> ninja.getInternalServerErrorResult(context, e, null),
+                Result.SC_500_INTERNAL_SERVER_ERROR,
+                NinjaConstant.LOCATION_VIEW_HTML_INTERNAL_SERVER_ERROR_KEY,
+                NinjaConstant.LOCATION_VIEW_FTL_HTML_INTERNAL_SERVER_ERROR,
+                NinjaConstant.I18N_NINJA_SYSTEM_INTERNAL_SERVER_ERROR_TEXT_KEY,
+                NinjaConstant.I18N_NINJA_SYSTEM_INTERNAL_SERVER_ERROR_TEXT_DEFAULT),
+        BAD_REQUEST(
+                new BadRequestException("That's a BadRequest that should be handled by onBadRequest"),
+                new BadRequestException("not important"),
+                (ninja, context, e) -> ninja.getBadRequestResult(context, (BadRequestException) e),
+                Result.SC_400_BAD_REQUEST,
+                NinjaConstant.LOCATION_VIEW_HTML_BAD_REQUEST_KEY,
+                NinjaConstant.LOCATION_VIEW_FTL_HTML_BAD_REQUEST,
+                NinjaConstant.I18N_NINJA_SYSTEM_BAD_REQUEST_TEXT_KEY,
+                NinjaConstant.I18N_NINJA_SYSTEM_BAD_REQUEST_TEXT_DEFAULT),
+        FORBIDDEN(
+                new ForbiddenRequestException("That's a ForbiddenRequest that should be handled by onForbiddenRequest"),
+                new ForbiddenRequestException("not important"),
+                (ninja, context, e) -> ninja.getForbiddenResult(context, (ForbiddenRequestException) e),
+                Result.SC_403_FORBIDDEN,
+                NinjaConstant.LOCATION_VIEW_HTML_FORBIDDEN_KEY,
+                NinjaConstant.LOCATION_VIEW_FTL_HTML_FORBIDDEN,
+                NinjaConstant.I18N_NINJA_SYSTEM_FORBIDDEN_REQUEST_TEXT_KEY,
+                NinjaConstant.I18N_NINJA_SYSTEM_FORBIDDEN_REQUEST_TEXT_DEFAULT),
+        NOT_FOUND(
+                new RequestNotFoundException("That's a RequestNotFoundException that should be handled by onNotFound"),
+                new RequestNotFoundException("not important"),
+                (ninja, context, e) -> ninja.getNotFoundResult(context, (RequestNotFoundException) e),
+                Result.SC_404_NOT_FOUND,
+                NinjaConstant.LOCATION_VIEW_HTML_NOT_FOUND_KEY,
+                NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND,
+                NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_KEY,
+                NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_DEFAULT);
 
-        Result localResult = ninjaDefault.getInternalServerErrorResult(contextImpl, internalServerErrorException, null);
+        interface ErrorResultMethod {
+            Result call(NinjaDefault ninjaDefault, Context context, Exception exception);
+        }
 
-        assertThat(localResult.getRenderable(), CoreMatchers.instanceOf(DiagnosticError.class));
+        final Exception exceptionOfTheRoute;
+        final Exception exception;
+        final ErrorResultMethod errorResultMethod;
+        final int statusCode;
+        final String viewKey;
+        final String defaultView;
+        final String textKey;
+        final String defaultText;
+
+        ErrorKind(Exception exceptionOfTheRoute, Exception exception, ErrorResultMethod errorResultMethod,
+                int statusCode, String viewKey, String defaultView, String textKey, String defaultText) {
+            this.exceptionOfTheRoute = exceptionOfTheRoute;
+            this.exception = exception;
+            this.errorResultMethod = errorResultMethod;
+            this.statusCode = statusCode;
+            this.viewKey = viewKey;
+            this.defaultView = defaultView;
+            this.textKey = textKey;
+            this.defaultText = defaultText;
+        }
+
+        Result errorResult(NinjaDefault ninjaDefault, Context context, Exception exception) {
+            return errorResultMethod.call(ninjaDefault, context, exception);
+        }
+    }
+
+    @Nested
+    class OnRouteRequest {
+        @Test
+        void handlesTheResultOfTheRoute() {
+            when(routeRequestTo(route).next(contextImpl)).thenReturn(result);
+
+            ninjaDefault.onRouteRequest(contextImpl);
+
+            verify(contextImpl).setRoute(route);
+            verify(resultHandler).handleResult(result, contextImpl);
+
+            verify(ninjaDefault, never()).getInternalServerErrorResult(any(Context.class), any(Exception.class), any());
+            verify(ninjaDefault, never()).getBadRequestResult(any(Context.class), any(BadRequestException.class));
+            verify(ninjaDefault, never()).getForbiddenResult(any(Context.class), any(ForbiddenRequestException.class));
+            verify(ninjaDefault, never()).getNotFoundResult(any(Context.class), any(RequestNotFoundException.class));
+            verify(ninjaDefault, never()).getNotFoundResult(any(Context.class));
+        }
+
+        @Test
+        void answersAnyOtherExceptionWithInternalServerError() {
+            Exception exception = new RuntimeException("That's a very generic exception that should be handled by onError!");
+            when(routeRequestTo(route).next(contextImpl)).thenThrow(exception);
+
+            ninjaDefault.onRouteRequest(contextImpl);
+
+            verify(ninjaDefault).getInternalServerErrorResult(contextImpl, exception, null);
+        }
+
+        @ParameterizedTest
+        @EnumSource
+        void answersWithTheErrorResultOfTheException(ErrorKind errorKind) {
+            when(routeRequestTo(route).next(contextImpl)).thenThrow(errorKind.exceptionOfTheRoute);
+
+            ninjaDefault.onRouteRequest(contextImpl);
+
+            errorKind.errorResult(verify(ninjaDefault), contextImpl, errorKind.exceptionOfTheRoute);
+        }
+
+        @ParameterizedTest
+        @EnumSource
+        void rendersADiagnosticErrorInDiagnosticMode(ErrorKind errorKind) {
+            when(routeRequestTo(route).next(contextImpl)).thenThrow(errorKind.exceptionOfTheRoute);
+            enableDiagnostics();
+
+            ninjaDefault.onRouteRequest(contextImpl);
+
+            Result result = errorKind.errorResult(ninjaDefault, contextImpl, errorKind.exceptionOfTheRoute);
+            assertThat(result.getRenderable(), instanceOf(DiagnosticError.class));
+        }
+
+        @Test
+        void answersAnUnknownRouteWithNotFound() {
+            when(router.getRouteFor(anyString(), anyString())).thenReturn(null);
+
+            ninjaDefault.onRouteRequest(contextImpl);
+
+            verify(ninjaDefault).getNotFoundResult(contextImpl);
+        }
+
+        @Test
+        void rendersADiagnosticErrorForAnUnknownRouteInDiagnosticMode() {
+            when(router.getRouteFor(anyString(), anyString())).thenReturn(null);
+            enableDiagnostics();
+
+            ninjaDefault.onRouteRequest(contextImpl);
+
+            assertThat(ninjaDefault.getNotFoundResult(contextImpl).getRenderable(), instanceOf(DiagnosticError.class));
+        }
+    }
+
+    @Nested
+    class OnException {
+        @ParameterizedTest
+        @MethodSource
+        void returnsTheErrorResultOfTheException(ErrorKind errorKind, Exception exception) {
+            Result result = ninjaDefault.onException(contextImpl, exception);
+
+            errorKind.errorResult(verify(ninjaDefault), contextImpl, exception);
+            assertThat(result.getStatusCode(), is(errorKind.statusCode));
+        }
+
+        static Stream<Arguments> returnsTheErrorResultOfTheException() {
+            return Stream.of(
+                    arguments(ErrorKind.BAD_REQUEST, new BadRequestException()),
+                    arguments(ErrorKind.FORBIDDEN, new ForbiddenRequestException()),
+                    arguments(ErrorKind.NOT_FOUND, new RequestNotFoundException()));
+        }
+
+        @Test
+        void returnsInternalServerErrorForAnyOtherException() {
+            Exception anyException = new Exception();
+
+            Result result = ninjaDefault.onException(contextImpl, anyException);
+
+            verify(ninjaDefault).getInternalServerErrorResult(contextImpl, anyException, null);
+            assertThat(result.getStatusCode(), is(Result.SC_500_INTERNAL_SERVER_ERROR));
+        }
+    }
+
+    @Nested
+    class ErrorResult {
+        @ParameterizedTest
+        @EnumSource
+        void leavesTheContentTypeToContentNegotiation(ErrorKind errorKind) {
+            Result result = errorKind.errorResult(ninjaDefault, contextImpl, errorKind.exception);
+
+            assertThat(result.getContentType(), is(nullValue()));
+            assertThat(result.supportedContentTypes(), hasSize(3));
+        }
+
+        @ParameterizedTest
+        @EnumSource
+        void fallsBackToHtml(ErrorKind errorKind) {
+            Result result = errorKind.errorResult(ninjaDefault, contextImpl, errorKind.exception);
+
+            assertThat(result.fallbackContentType().get(), is(Result.TEXT_HTML));
+        }
+
+        @ParameterizedTest
+        @EnumSource
+        void hasStatusTemplateAndMessage(ErrorKind errorKind) {
+            when(ninjaProperties.getWithDefault(errorKind.viewKey, errorKind.defaultView)).thenReturn(errorKind.defaultView);
+
+            Result result = errorKind.errorResult(ninjaDefault, contextImpl, errorKind.exception);
+
+            assertThat(result.getStatusCode(), is(errorKind.statusCode));
+            assertThat(result.getTemplate(), is(errorKind.defaultView));
+            assertThat(result.getRenderable(), instanceOf(Message.class));
+
+            verify(messages).getWithDefault(
+                    eq(errorKind.textKey), eq(errorKind.defaultText), eq(contextImpl), any(Optional.class));
+            verify(messages).get(eq(errorKind.exception.getMessage()), eq(contextImpl), any(Optional.class));
+        }
+
+        @Test
+        void unknownRouteLeavesTheContentTypeToContentNegotiation() {
+            Result result = ninjaDefault.getNotFoundResult(contextImpl);
+
+            assertThat(result.getContentType(), is(nullValue()));
+            assertThat(result.supportedContentTypes(), hasSize(3));
+        }
+
+        @Test
+        void unknownRouteFallsBackToHtml() {
+            Result result = ninjaDefault.getNotFoundResult(contextImpl);
+
+            assertThat(result.fallbackContentType().get(), is(Result.TEXT_HTML));
+        }
+
+        @Test
+        void unknownRouteHasStatusTemplateAndMessage() {
+            when(ninjaProperties.getWithDefault(
+                    NinjaConstant.LOCATION_VIEW_HTML_NOT_FOUND_KEY,
+                    NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND))
+                    .thenReturn(NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND);
+
+            Result result = ninjaDefault.getNotFoundResult(contextImpl);
+
+            assertThat(result.getStatusCode(), is(Result.SC_404_NOT_FOUND));
+            assertThat(result.getTemplate(), is(NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND));
+            assertThat(result.getRenderable(), instanceOf(Message.class));
+
+            verify(messages).getWithDefault(
+                    eq(NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_KEY),
+                    eq(NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_DEFAULT),
+                    eq(contextImpl),
+                    any(Optional.class));
+        }
     }
 
     @Test
-    public void testOnRouteRequestWhenOnBadRequest() {
-
-        FilterChain filterChain = Mockito.mock(FilterChain.class);
-        Mockito.when(route.getFilterChain()).thenReturn(filterChain);
-
-        BadRequestException badRequest
-                = new BadRequestException("That's a BadRequest that should be handled by onBadRequest");
-
-        Mockito.when(filterChain.next(contextImpl)).thenThrow(badRequest);
-
-        ninjaDefault.onRouteRequest(contextImpl);
-
-        verify(ninjaDefault).getBadRequestResult(contextImpl, badRequest);
-
-    }
-
-    @Test
-    public void testOnRouteRequestWhenOnBadRequestInDiagnosticMode() {
-
-        FilterChain filterChain = Mockito.mock(FilterChain.class);
-        Mockito.when(route.getFilterChain()).thenReturn(filterChain);
-
-        BadRequestException badRequest
-                = new BadRequestException("That's a BadRequest that should be handled by onBadRequest");
-
-        Mockito.when(filterChain.next(contextImpl)).thenThrow(badRequest);
-        when(ninjaProperties.isDev()).thenReturn(true);
-        when(ninjaProperties.getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, true)).thenReturn(true);
-
-        ninjaDefault.onRouteRequest(contextImpl);
-
-        Result localResult = ninjaDefault.getBadRequestResult(contextImpl, badRequest);
-
-        assertThat(localResult.getRenderable(), CoreMatchers.instanceOf(DiagnosticError.class));
-    }
-
-    @Test
-    public void testOnRouteRequestWhenForbiddenRequest() {
-
-        FilterChain filterChain = Mockito.mock(FilterChain.class);
-        Mockito.when(route.getFilterChain()).thenReturn(filterChain);
-
-        ForbiddenRequestException forbiddenRequest
-                = new ForbiddenRequestException("That's a ForbiddenRequest that should be handled by onForbiddenRequest");
-
-        Mockito.when(filterChain.next(contextImpl)).thenThrow(forbiddenRequest);
-
-        ninjaDefault.onRouteRequest(contextImpl);
-
-        verify(ninjaDefault).getForbiddenResult(contextImpl, forbiddenRequest);
-
-    }
-
-    @Test
-    public void testOnRouteRequestWhenForbiddenRequestInDiagnosticMode() {
-
-        FilterChain filterChain = Mockito.mock(FilterChain.class);
-        Mockito.when(route.getFilterChain()).thenReturn(filterChain);
-
-        ForbiddenRequestException forbiddenRequest
-                = new ForbiddenRequestException("That's a ForbiddenRequest that should be handled by onForbiddenRequest");
-
-        Mockito.when(filterChain.next(contextImpl)).thenThrow(forbiddenRequest);
-        when(ninjaProperties.isDev()).thenReturn(true);
-        when(ninjaProperties.getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, true)).thenReturn(true);
-
-        ninjaDefault.onRouteRequest(contextImpl);
-
-        Result localResult = ninjaDefault.getForbiddenResult(contextImpl, forbiddenRequest);
-
-        assertThat(localResult.getRenderable(), CoreMatchers.instanceOf(DiagnosticError.class));
-    }
-
-    @Test
-    public void testOnRouteRequestWhenOnNotFound() {
-
-        // This simulates that a route has not been found
-        // subsequently the onNotFound method should be called.
-        Mockito.when(
-                router.getRouteFor(
-                        ArgumentMatchers.anyString(),
-                        ArgumentMatchers.anyString()))
-                .thenReturn(null);
-
-        ninjaDefault.onRouteRequest(contextImpl);
-
-        verify(ninjaDefault).getNotFoundResult(contextImpl);
-
-    }
-
-    @Test
-    public void testOnRouteRequestWhenOnNotFoundInDiagnosticMode() {
-
-        // This simulates that a route has not been found
-        // subsequently the onNotFound method should be called.
-        Mockito.when(
-                router.getRouteFor(
-                        ArgumentMatchers.anyString(),
-                        ArgumentMatchers.anyString()))
-                .thenReturn(null);
-
-        when(ninjaProperties.isDev()).thenReturn(true);
-        when(ninjaProperties.getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, true)).thenReturn(true);
-
-        ninjaDefault.onRouteRequest(contextImpl);
-
-        Result localResult = ninjaDefault.getNotFoundResult(contextImpl);
-
-        assertThat(localResult.getRenderable(), CoreMatchers.instanceOf(DiagnosticError.class));
-    }
-
-    @Test
-    public void testOnRouteRequestWhenOnNotFoundException() {
-
-        FilterChain filterChain = Mockito.mock(FilterChain.class);
-        Mockito.when(route.getFilterChain()).thenReturn(filterChain);
-
-        RequestNotFoundException notFoundRequest
-                = new RequestNotFoundException("That's a RequestNotFoundException that should be handled by onNotFound");
-
-        Mockito.when(filterChain.next(contextImpl)).thenThrow(notFoundRequest);
-
-        ninjaDefault.onRouteRequest(contextImpl);
-
-        verify(ninjaDefault).getNotFoundResult(contextImpl, notFoundRequest);
-
-    }
-
-    @Test
-    public void testOnRouteRequestWhenOnNotFoundExceptionInDiagnosticMode() {
-
-        FilterChain filterChain = Mockito.mock(FilterChain.class);
-        Mockito.when(route.getFilterChain()).thenReturn(filterChain);
-
-        RequestNotFoundException notFoundRequest
-                = new RequestNotFoundException("That's a RequestNotFoundException that should be handled by onNotFound");
-
-        Mockito.when(filterChain.next(contextImpl)).thenThrow(notFoundRequest);
-        when(ninjaProperties.isDev()).thenReturn(true);
-        when(ninjaProperties.getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, true)).thenReturn(true);
-
-        ninjaDefault.onRouteRequest(contextImpl);
-
-        Result localResult = ninjaDefault.getNotFoundResult(contextImpl, notFoundRequest);
-
-        assertThat(localResult.getRenderable(), CoreMatchers.instanceOf(DiagnosticError.class));
-    }
-
-    @Test
-    public void testOnExceptionBadRequest() {
-
-        BadRequestException badRequestException = new BadRequestException();
-
-        Result result = ninjaDefault.onException(contextImpl, badRequestException);
-
-        verify(ninjaDefault).getBadRequestResult(contextImpl, badRequestException);
-        assertThat(result.getStatusCode(), equalTo(Result.SC_400_BAD_REQUEST));
-
-    }
-
-    @Test
-    public void testOnExceptionForbiddenRequest() {
-
-        ForbiddenRequestException forbiddenRequestException = new ForbiddenRequestException();
-
-        Result result = ninjaDefault.onException(contextImpl, forbiddenRequestException);
-
-        verify(ninjaDefault).getForbiddenResult(contextImpl, forbiddenRequestException);
-        assertThat(result.getStatusCode(), equalTo(Result.SC_403_FORBIDDEN));
-
-    }
-
-    @Test
-    public void testOnExceptionRequestNotFound() {
-
-        RequestNotFoundException notFoundRequestException = new RequestNotFoundException();
-
-        Result result = ninjaDefault.onException(contextImpl, notFoundRequestException);
-
-        verify(ninjaDefault).getNotFoundResult(contextImpl, notFoundRequestException);
-        assertThat(result.getStatusCode(), equalTo(Result.SC_404_NOT_FOUND));
-
-    }
-
-    @Test
-    public void testOnExceptionCatchAll() {
-
-        Exception anyException = new Exception();
-
-        Result result = ninjaDefault.onException(contextImpl, anyException);
-
-        verify(ninjaDefault).getInternalServerErrorResult(contextImpl, anyException, null);
-        assertThat(result.getStatusCode(), equalTo(Result.SC_500_INTERNAL_SERVER_ERROR));
-
-    }
-
-    @Test
-    public void testThatGetInternalServerErrorContentNegotiation() {
-        Result result = ninjaDefault.getInternalServerErrorResult(contextImpl, new Exception("not important"), null);
-        assertThat(result.getContentType(), equalTo(null));
-        assertThat(result.supportedContentTypes().size(), equalTo(3));
-
-    }
-
-    @Test
-    public void testThatGetInternalServerErrorDoesFallsBackToHtml() {
-        Result result = ninjaDefault.getInternalServerErrorResult(contextImpl, new Exception("not important"), null);
-        assertThat(result.fallbackContentType().get(), equalTo(Result.TEXT_HTML));
-    }
-
-    @Test
-    public void getInternalServerErrorResult() {
-
-        when(ninjaProperties.getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_HTML_INTERNAL_SERVER_ERROR_KEY),
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_FTL_HTML_INTERNAL_SERVER_ERROR)))
-                .thenReturn(NinjaConstant.LOCATION_VIEW_FTL_HTML_INTERNAL_SERVER_ERROR);
-
-        Exception exception = new Exception("not important");
-
-        // real test:
-        Result result = ninjaDefault.getInternalServerErrorResult(
-                contextImpl,
-                exception, null);
-
-        assertThat(result.getStatusCode(), equalTo(Result.SC_500_INTERNAL_SERVER_ERROR));
-        assertThat(result.getTemplate(), equalTo(NinjaConstant.LOCATION_VIEW_FTL_HTML_INTERNAL_SERVER_ERROR));
-        assertTrue(result.getRenderable() instanceof Message);
-
-        verify(messages).getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.I18N_NINJA_SYSTEM_INTERNAL_SERVER_ERROR_TEXT_KEY),
-                ArgumentMatchers.eq(NinjaConstant.I18N_NINJA_SYSTEM_INTERNAL_SERVER_ERROR_TEXT_DEFAULT),
-                ArgumentMatchers.eq(contextImpl),
-                any(Optional.class));
-
-        verify(messages).get(
-                ArgumentMatchers.eq(exception.getMessage()),
-                ArgumentMatchers.eq(contextImpl),
-                any(Optional.class));
-
-        verify(ninjaProperties).getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_HTML_INTERNAL_SERVER_ERROR_KEY),
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_FTL_HTML_INTERNAL_SERVER_ERROR));
-
-    }
-
-    @Test
-    public void testThatGetBadRequestContentNegotiation() {
-        Result result = ninjaDefault.getBadRequestResult(contextImpl, new BadRequestException("not important"));
-        assertThat(result.getContentType(), equalTo(null));
-        assertThat(result.supportedContentTypes().size(), equalTo(3));
-
-    }
-
-    @Test
-    public void testThatGetBadRequestDoesFallsBackToHtml() {
-        Result result = ninjaDefault.getBadRequestResult(contextImpl, new BadRequestException("not important"));
-        assertThat(result.fallbackContentType().get(), equalTo(Result.TEXT_HTML));
-    }
-
-    @Test
-    public void testGetBadRequest() {
-
-        when(ninjaProperties.getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_HTML_BAD_REQUEST_KEY),
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_FTL_HTML_BAD_REQUEST)))
-                .thenReturn(NinjaConstant.LOCATION_VIEW_FTL_HTML_BAD_REQUEST);
-
-        BadRequestException exception = new BadRequestException("not important");
-
-        // real test:
-        Result result = ninjaDefault.getBadRequestResult(
-                contextImpl,
-                exception);
-
-        assertThat(result.getStatusCode(), equalTo(Result.SC_400_BAD_REQUEST));
-        assertThat(result.getTemplate(), equalTo(NinjaConstant.LOCATION_VIEW_FTL_HTML_BAD_REQUEST));
-        assertTrue(result.getRenderable() instanceof Message);
-
-        verify(messages).getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.I18N_NINJA_SYSTEM_BAD_REQUEST_TEXT_KEY),
-                ArgumentMatchers.eq(NinjaConstant.I18N_NINJA_SYSTEM_BAD_REQUEST_TEXT_DEFAULT),
-                ArgumentMatchers.eq(contextImpl),
-                any(Optional.class));
-
-        verify(messages).get(
-                ArgumentMatchers.eq(exception.getMessage()),
-                ArgumentMatchers.eq(contextImpl),
-                any(Optional.class));
-
-        verify(ninjaProperties).getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_HTML_BAD_REQUEST_KEY),
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_FTL_HTML_BAD_REQUEST));
-
-    }
-
-    @Test
-    public void testThatGetForbiddenRequestContentNegotiation() {
-        Result result = ninjaDefault.getForbiddenResult(contextImpl, new ForbiddenRequestException("not important"));
-        assertThat(result.getContentType(), equalTo(null));
-        assertThat(result.supportedContentTypes().size(), equalTo(3));
-
-    }
-
-    @Test
-    public void testThatGetForbiddenRequestDoesFallsBackToHtml() {
-        Result result = ninjaDefault.getForbiddenResult(contextImpl, new ForbiddenRequestException("not important"));
-        assertThat(result.fallbackContentType().get(), equalTo(Result.TEXT_HTML));
-    }
-
-    @Test
-    public void testGetForbiddenRequest() {
-
-        when(ninjaProperties.getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_HTML_FORBIDDEN_KEY),
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_FTL_HTML_FORBIDDEN)))
-                .thenReturn(NinjaConstant.LOCATION_VIEW_FTL_HTML_FORBIDDEN);
-
-        ForbiddenRequestException exception = new ForbiddenRequestException("not important");
-
-        // real test:
-        Result result = ninjaDefault.getForbiddenResult(
-                contextImpl,
-                exception);
-
-        assertThat(result.getStatusCode(), equalTo(Result.SC_403_FORBIDDEN));
-        assertThat(result.getTemplate(), equalTo(NinjaConstant.LOCATION_VIEW_FTL_HTML_FORBIDDEN));
-        assertTrue(result.getRenderable() instanceof Message);
-
-        verify(messages).getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.I18N_NINJA_SYSTEM_FORBIDDEN_REQUEST_TEXT_KEY),
-                ArgumentMatchers.eq(NinjaConstant.I18N_NINJA_SYSTEM_FORBIDDEN_REQUEST_TEXT_DEFAULT),
-                ArgumentMatchers.eq(contextImpl),
-                any(Optional.class));
-
-        verify(messages).get(
-                ArgumentMatchers.eq(exception.getMessage()),
-                ArgumentMatchers.eq(contextImpl),
-                any(Optional.class));
-
-        verify(ninjaProperties).getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_HTML_FORBIDDEN_KEY),
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_FTL_HTML_FORBIDDEN));
-
-    }
-
-    @Test
-    public void testThatGetOnNotFoundDoesContentNegotiation() {
-        Result result = ninjaDefault.getNotFoundResult(contextImpl);
-        assertThat(result.getContentType(), equalTo(null));
-        assertThat(result.supportedContentTypes().size(), equalTo(3));
-
-    }
-
-    @Test
-    public void testThatGetOnNotFoundDoesFallsBackToHtml() {
-        Result result = ninjaDefault.getNotFoundResult(contextImpl);
-        assertThat(result.fallbackContentType().get(), equalTo(Result.TEXT_HTML));
-    }
-
-    @Test
-    public void testGetOnNotFoundResultWorks() {
-
-        when(ninjaProperties.getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_HTML_NOT_FOUND_KEY),
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND)))
-                .thenReturn(NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND);
-
-        Result result = ninjaDefault.getNotFoundResult(contextImpl);
-
-        assertThat(result.getStatusCode(), equalTo(Result.SC_404_NOT_FOUND));
-        assertThat(result.getTemplate(), equalTo(NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND));
-        assertTrue(result.getRenderable() instanceof Message);
-
-        verify(messages).getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_KEY),
-                ArgumentMatchers.eq(NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_DEFAULT),
-                ArgumentMatchers.eq(contextImpl),
-                any(Optional.class));
-
-        verify(ninjaProperties).getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_HTML_NOT_FOUND_KEY),
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND));
-
-    }
-
-    @Test
-    public void testThatGetOnNotFoundExceptionDoesContentNegotiation() {
-        Result result = ninjaDefault.getNotFoundResult(contextImpl, new RequestNotFoundException("not important"));
-        assertThat(result.getContentType(), equalTo(null));
-        assertThat(result.supportedContentTypes().size(), equalTo(3));
-
-    }
-
-    @Test
-    public void testThatGetOnNotFoundExceptionDoesFallsBackToHtml() {
-        Result result = ninjaDefault.getNotFoundResult(contextImpl, new RequestNotFoundException("not important"));
-        assertThat(result.fallbackContentType().get(), equalTo(Result.TEXT_HTML));
-    }
-
-    @Test
-    public void testGetOnNotFoundExceptionResultWorks() {
-
-        when(ninjaProperties.getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_HTML_NOT_FOUND_KEY),
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND)))
-                .thenReturn(NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND);
-
-        RequestNotFoundException exception = new RequestNotFoundException("not important");
-
-        // real test:
-        Result result = ninjaDefault.getNotFoundResult(
-                contextImpl,
-                exception);
-
-        assertThat(result.getStatusCode(), equalTo(Result.SC_404_NOT_FOUND));
-        assertThat(result.getTemplate(), equalTo(NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND));
-        assertTrue(result.getRenderable() instanceof Message);
-
-        verify(messages).getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_KEY),
-                ArgumentMatchers.eq(NinjaConstant.I18N_NINJA_SYSTEM_NOT_FOUND_TEXT_DEFAULT),
-                ArgumentMatchers.eq(contextImpl),
-                any(Optional.class));
-
-        verify(messages).get(
-                ArgumentMatchers.eq(exception.getMessage()),
-                ArgumentMatchers.eq(contextImpl),
-                any(Optional.class));
-
-        verify(ninjaProperties).getWithDefault(
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_HTML_NOT_FOUND_KEY),
-                ArgumentMatchers.eq(NinjaConstant.LOCATION_VIEW_FTL_HTML_NOT_FOUND));
-
-    }
-
-    @Test
-    public void testOnFrameworkStart() {
-
+    void frameworkStartStartsTheLifecycleService() {
         ninjaDefault.onFrameworkStart();
 
-        verify(lifecylceService).start();
-
+        verify(lifecycleService).start();
     }
 
     @Test
-    public void testOnFrameworkShutdown() {
-
+    void frameworkShutdownStopsTheLifecycleService() {
         ninjaDefault.onFrameworkShutdown();
 
-        verify(lifecylceService).stop();
-
+        verify(lifecycleService).stop();
     }
 
     @Test
-    public void testRenderErrorResultAndCatchAndLogExceptionsAsync() {
+    void errorResultOfAnAsyncRequestIsReturnedAsync() {
+        when(contextImpl.isAsync()).thenReturn(true);
 
-        Mockito.when(contextImpl.isAsync()).thenReturn(true);
         ninjaDefault.renderErrorResultAndCatchAndLogExceptions(result, contextImpl);
 
         verify(contextImpl).isAsync();
         verify(contextImpl).returnResultAsync(result);
-
     }
 
     @Test
-    public void testRenderErrorResultAndCatchAndLogExceptionsSync() {
+    void errorResultOfASyncRequestIsHandledRightAway() {
+        when(contextImpl.isAsync()).thenReturn(false);
 
-        Mockito.when(contextImpl.isAsync()).thenReturn(false);
         ninjaDefault.renderErrorResultAndCatchAndLogExceptions(result, contextImpl);
 
         verify(resultHandler).handleResult(result, contextImpl);
+    }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void diagnosticsInDevModeDependOnTheProperty(boolean enabled) {
+        when(ninjaProperties.getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, true)).thenReturn(enabled);
+        when(ninjaProperties.isDev()).thenReturn(true);
+
+        assertThat(ninjaDefault.isDiagnosticsEnabled(), is(enabled));
+
+        verify(ninjaProperties).isDev();
+        verify(ninjaProperties).getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, true);
     }
 
     @Test
-    public void testIsDiagnosticsEnabled_TrueInDevAndWithProperNinjaPropertiesConfig() {
-        Mockito.when(ninjaProperties.getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, Boolean.TRUE)).thenReturn(true);
-        Mockito.when(ninjaProperties.isDev()).thenReturn(true);
+    void diagnosticsAreDisabledOutsideDevMode() {
+        when(ninjaProperties.isDev()).thenReturn(false);
 
-        assertThat(ninjaDefault.isDiagnosticsEnabled(), equalTo(true));
+        assertThat(ninjaDefault.isDiagnosticsEnabled(), is(false));
+
         verify(ninjaProperties).isDev();
-        verify(ninjaProperties).getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, Boolean.TRUE);
-    }
-
-    @Test
-    public void testIsDiagnosticsEnabled_FalseDisabledWhenNotInDev() {
-        Mockito.when(ninjaProperties.isDev()).thenReturn(false);
-
-        assertThat(ninjaDefault.isDiagnosticsEnabled(), equalTo(false));
-        verify(ninjaProperties).isDev();
-        verify(ninjaProperties, Mockito.never()).getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, Boolean.TRUE);
-    }
-
-    @Test
-    public void testIsDiagnosticsEnabled_FalseWheInDevButDisabledInNinjaPropertiesConfig() {
-        Mockito.when(ninjaProperties.getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, Boolean.TRUE)).thenReturn(false);
-        Mockito.when(ninjaProperties.isDev()).thenReturn(true);
-
-        assertThat(ninjaDefault.isDiagnosticsEnabled(), equalTo(false));
-        verify(ninjaProperties).isDev();
-        verify(ninjaProperties).getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, Boolean.TRUE);
+        verify(ninjaProperties, never()).getBooleanWithDefault(NinjaConstant.DIAGNOSTICS_KEY_NAME, true);
     }
 
 }

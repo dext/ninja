@@ -17,90 +17,61 @@
 package ninja.cache;
 
 import ninja.BaseAndClassicModules;
-import ninja.lifecycle.LifecycleSupport;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaMode;
 import ninja.utils.NinjaPropertiesImpl;
 
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
+import org.junit.jupiter.api.Test;
 
 import com.google.inject.Guice;
 import com.google.inject.Injector;
-import javax.inject.Provider;
 import static org.hamcrest.CoreMatchers.instanceOf;
 import static org.hamcrest.CoreMatchers.sameInstance;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertThat;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-public class CacheProviderTest {
-    
-    @Rule
-    public ExpectedException thrown = ExpectedException.none();
+class CacheProviderTest {
+    private final NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
 
     @Test
-    public void defaultImplementation() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
-        
+    void usesEhCacheByDefault() {
         ninjaProperties.setProperty(NinjaConstant.CACHE_IMPLEMENTATION, null);
-        
-        Injector injector = Guice.createInjector(new BaseAndClassicModules(ninjaProperties));
-        
-        CacheProvider cacheProvider = injector.getInstance(CacheProvider.class);
-        
-        assertThat(cacheProvider.get(), instanceOf(CacheEhCacheImpl.class));
+
+        assertThat(injector().getInstance(CacheProvider.class).get(), instanceOf(CacheEhCacheImpl.class));
     }
-    
+
     @Test
-    public void configuredImplementation() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();  
-        
+    void usesTheConfiguredImplementation() {
         ninjaProperties.setProperty(NinjaConstant.CACHE_IMPLEMENTATION, CacheMemcachedImpl.class.getName());
         // just a dummy to test that loading works
         ninjaProperties.setProperty(NinjaConstant.MEMCACHED_HOST, "127.0.0.1:1234");
-        
-        Injector injector = Guice.createInjector(new BaseAndClassicModules(ninjaProperties));
-        
-        Provider<Cache> cacheProvider = injector.getProvider(Cache.class);
-        
-        assertThat(cacheProvider.get(), instanceOf(CacheMemcachedImpl.class));
+
+        assertThat(injector().getProvider(Cache.class).get(), instanceOf(CacheMemcachedImpl.class));
     }
-    
+
     @Test
-    public void missingImplementationThrowsExceptionOnUseNotCreate() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();   
-        
+    void missingImplementationFailsOnUseNotOnCreation() {
         ninjaProperties.setProperty(NinjaConstant.CACHE_IMPLEMENTATION, "not_existing_implementation");
-        
-        Injector injector = Guice.createInjector(new BaseAndClassicModules(ninjaProperties));
-        
-        Provider<Cache> provider = injector.getProvider(Cache.class);
-        
-        // this will not work => we expect a runtime exception...
-        thrown.expect(RuntimeException.class);
-        Cache cache = injector.getInstance(Cache.class);
+        Injector injector = injector();
+        injector.getProvider(Cache.class);
+
+        assertThrows(RuntimeException.class, () -> injector.getInstance(Cache.class));
     }
-    
+
     @Test
-    public void verifySingletonProviderAndInstance() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build(); 
-        
+    void providerAndCacheAreSingletons() {
         ninjaProperties.setProperty(NinjaConstant.CACHE_IMPLEMENTATION, CacheMockImpl.class.getCanonicalName());
-        
-        Injector injector = Guice.createInjector(new BaseAndClassicModules(ninjaProperties));
+        Injector injector = injector();
 
         CacheProvider cacheProvider = injector.getInstance(CacheProvider.class);
-        
-        // cache provider should be a singleton
-        assertThat(cacheProvider, sameInstance(injector.getInstance(CacheProvider.class)));
-        assertThat(cacheProvider, sameInstance(injector.getInstance(CacheProvider.class)));
-        
         Cache cache = cacheProvider.get();
-        
-        // cache should be a singleton
-        assertThat(cache, sameInstance(cacheProvider.get()));
-        assertThat(cache, sameInstance(injector.getInstance(Cache.class)));
+
+        assertThat(injector.getInstance(CacheProvider.class), sameInstance(cacheProvider));
+        assertThat(cacheProvider.get(), sameInstance(cache));
+        assertThat(injector.getInstance(Cache.class), sameInstance(cache));
     }
 
+    private Injector injector() {
+        return Guice.createInjector(new BaseAndClassicModules(ninjaProperties));
+    }
 }

@@ -16,109 +16,64 @@
 
 package ninja.utils;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-
-import java.io.File;
-import java.util.UUID;
-
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.apache.commons.configuration.Configuration;
 import org.apache.commons.configuration.PropertiesConfiguration;
-import org.apache.commons.io.FileUtils;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import com.google.common.base.Charsets;
-import com.google.common.io.Files;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class NinjaPropertiesImplToolTest {
+class NinjaPropertiesImplToolTest {
+    private Path baseDir;
 
-    @Test(expected = RuntimeException.class)
-    public void testProdThrowsError() throws Exception {
+    private final PropertiesConfiguration defaultConfiguration = new PropertiesConfiguration();
+    private final Configuration compositeConfiguration = new PropertiesConfiguration();
 
-        PropertiesConfiguration defaultConfiguration = new PropertiesConfiguration();
-        Configuration compositeConfiguration = new PropertiesConfiguration();
-
-        String uuid = UUID.randomUUID().toString();
-
-        String baseDirWithoutTrailingSlash = "/tmp/ninja-test-" + uuid;
-
-        boolean isProd = true;
-
-        NinjaPropertiesImplTool.checkThatApplicationSecretIsSet(isProd,
-                baseDirWithoutTrailingSlash, defaultConfiguration,
-                compositeConfiguration);
-
-        FileUtils.deleteDirectory(new File(baseDirWithoutTrailingSlash));
-
+    @BeforeEach
+    void setUp(@TempDir Path tempDir) {
+        baseDir = tempDir.resolve("not-created-yet");
     }
 
     @Test
-    public void testMissingSecretCreatesNewOneInDevMode() throws Exception {
+    void missingSecretFailsInProdMode() {
+        RuntimeException e = assertThrows(RuntimeException.class, () -> checkThatApplicationSecretIsSet(true));
 
-        String uuid = UUID.randomUUID().toString();
-        String baseDirWithoutTrailingSlash = "/tmp/ninja-test-" + uuid;
-
-        String devConf = baseDirWithoutTrailingSlash + File.separator
-                + "src/main/java/conf/application.conf";
-
-        PropertiesConfiguration defaultConfiguration = new PropertiesConfiguration();
-        defaultConfiguration.setFileName(devConf);
-
-        Configuration compositeConfiguration = new PropertiesConfiguration();
-
-        boolean isProd = false;
-
-        NinjaPropertiesImplTool.checkThatApplicationSecretIsSet(isProd,
-                baseDirWithoutTrailingSlash, defaultConfiguration,
-                compositeConfiguration);
-
-        assertTrue(compositeConfiguration.getString(
-                NinjaConstant.applicationSecret).length() == 64);
-        assertTrue(defaultConfiguration.getString(
-                NinjaConstant.applicationSecret).length() == 64);
-
-        assertTrue(Files.toString(new File(devConf), Charsets.UTF_8).contains(
-                NinjaConstant.applicationSecret));
-
-        // tear down
-        FileUtils.deleteDirectory(new File(baseDirWithoutTrailingSlash));
-
+        assertEquals("Fatal error. Key application.secret not set. Please fix that.", e.getMessage());
     }
 
     @Test
-    public void testNothingHappensWhenApplicationSecretIsThere()
-            throws Exception {
+    void missingSecretCreatesNewOneInDevMode() throws IOException {
+        Path devConf = baseDir.resolve("src/main/java/conf/application.conf");
+        defaultConfiguration.setFileName(devConf.toString());
 
-        PropertiesConfiguration defaultConfiguration = new PropertiesConfiguration();
-        Configuration compositeConfiguration = new PropertiesConfiguration();
-        compositeConfiguration.setProperty(NinjaConstant.applicationSecret,
-                "secret");
+        checkThatApplicationSecretIsSet(false);
 
-        String uuid = UUID.randomUUID().toString();
-
-        String baseDirWithoutTrailingSlash = "/tmp/ninja-test-" + uuid;
-
-        boolean isProd = true;
-
-        // works in prod mode
-        NinjaPropertiesImplTool.checkThatApplicationSecretIsSet(isProd,
-                baseDirWithoutTrailingSlash, defaultConfiguration,
-                compositeConfiguration);
-        assertFalse(new File(baseDirWithoutTrailingSlash
-                + "src/main/java/conf/application.conf").exists());
-
-        isProd = false;
-
-        // also works in the other modes:
-        NinjaPropertiesImplTool.checkThatApplicationSecretIsSet(isProd,
-                baseDirWithoutTrailingSlash, defaultConfiguration,
-                compositeConfiguration);
-
-        assertFalse(new File(baseDirWithoutTrailingSlash
-                + "src/main/java/conf/application.conf").exists());
-
-        FileUtils.deleteDirectory(new File(baseDirWithoutTrailingSlash));
-
+        assertEquals(64, compositeConfiguration.getString(NinjaConstant.applicationSecret).length());
+        assertEquals(64, defaultConfiguration.getString(NinjaConstant.applicationSecret).length());
+        assertTrue(Files.readString(devConf).contains(NinjaConstant.applicationSecret));
     }
 
+    @ParameterizedTest(name = "isProd = {0}")
+    @ValueSource(booleans = {true, false})
+    void nothingHappensWhenApplicationSecretIsThere(boolean isProd) {
+        compositeConfiguration.setProperty(NinjaConstant.applicationSecret, "secret");
+
+        checkThatApplicationSecretIsSet(isProd);
+
+        assertFalse(Files.exists(baseDir.resolve("src/main/java/conf/application.conf")));
+    }
+
+    private void checkThatApplicationSecretIsSet(boolean isProd) {
+        NinjaPropertiesImplTool.checkThatApplicationSecretIsSet(isProd, baseDir.toString(), defaultConfiguration,
+                compositeConfiguration);
+    }
 }

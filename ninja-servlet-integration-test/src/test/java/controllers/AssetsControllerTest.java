@@ -16,33 +16,26 @@
 
 package controllers;
 
-import static org.junit.Assert.assertEquals;
-
 import java.util.Map;
-
 import ninja.NinjaTest;
-
 import org.apache.http.HttpResponse;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import com.google.common.collect.Maps;
 import static org.hamcrest.CoreMatchers.containsString;
-import org.junit.Assert;
-import static org.junit.Assert.assertThat;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalToIgnoringCase;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
-public class AssetsControllerTest extends NinjaTest {
-
+class AssetsControllerTest extends NinjaTest {
     @Test
-    public void testThatSettingOfMimeTypeWorks() {
-
-        // Some empty headers for now...
-        Map<String, String> headers = Maps.newHashMap();
-
-        // /redirect will send a location: redirect in the headers
+    void settingOfMimeTypeWorks() {
         HttpResponse httpResponse = ninjaTestBrowser.makeRequestAndGetResponse(
                 getServerAddress() + "assets/files/test_for_mimetypes.dxf",
-                headers);
+                Map.of());
 
         // this is a mimetype nobody knows of...
         // but it is listetd in the ninja mimetypes... therefore it will be found
@@ -50,82 +43,47 @@ public class AssetsControllerTest extends NinjaTest {
         String contentType = httpResponse.getHeaders("Content-Type")[0].getValue();
         assertThat(contentType.replace(" ", ""), equalToIgnoringCase("application/dxf;charset=UTF-8"));
     }
-    
-    @Test
-    public void testThatAssetsWork() {
 
-        // Some empty headers for now...
-        Map<String, String> headers = Maps.newHashMap();
-
-        // /redirect will send a location: redirect in the headers
-        HttpResponse httpResponse = ninjaTestBrowser.makeRequestAndGetResponse(
-                getServerAddress() + "assets/js/google-code-prettify/prettify.css", headers);
-
-        assertEquals(200, httpResponse.getStatusLine().getStatusCode());
-
-    }
-    
-    @Test
-    public void testThatMetaInfIntegrationWorks() {
-
-        // Some empty headers for now...
-        Map<String, String> headers = Maps.newHashMap();
-
-        // /redirect will send a location: redirect in the headers
-        HttpResponse httpResponse = ninjaTestBrowser.makeRequestAndGetResponse(
-                getServerAddress() + "assets/webjars/bootstrap/3.3.4/css/bootstrap.min.css", headers);
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "assets/js/google-code-prettify/prettify.css",
+            "assets/webjars/bootstrap/3.3.4/css/bootstrap.min.css"
+    })
+    void assetsWork(String path) {
+        HttpResponse httpResponse = ninjaTestBrowser.makeRequestAndGetResponse(getServerAddress() + path, Map.of());
 
         assertEquals(200, httpResponse.getStatusLine().getStatusCode());
     }
-    
-    @Test
-    public void testThatStaticAssetsDoNotSetNinjaCookies() {
-        // Some empty headers for now...
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Cookie", "NINJA_FLASH=\"success=This+is+a+flashed+success+-+with+placeholder%3A+PLACEHOLDER\";Path=/");
 
-        // /redirect will send a location: redirect in the headers
+    @Test
+    void staticAssetsDoNotSetNinjaCookies() {
+        Map<String, String> headers = Map.of("Cookie", "NINJA_FLASH=\"success=This+is+a+flashed+success+-+with+placeholder%3A+PLACEHOLDER\";Path=/");
+
         HttpResponse httpResponse = ninjaTestBrowser.makeRequestAndGetResponse(
                 getServerAddress() + "assets/files/test_for_mimetypes.dxf",
                 headers);
-            
-        // static assets should not set any session information        
+
+        // static assets should not set any session information
         // ... and static assets should not set any flash information
-        assertEquals(null, httpResponse.getFirstHeader("Set-Cookie"));
+        assertNull(httpResponse.getFirstHeader("Set-Cookie"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "assets/js/prettify.js/../../../conf/application.conf",
+            "assets/js/prettify.js%2F..%2F..%2F..%2Fconf%2Fapplication.conf"
+    })
+    void securityRelativePathIntoOtherDirectoryDoesNotWork(String path) {
+        String response = ninjaTestBrowser.makeRequest(getServerAddress() + path);
+
+        assertThat(response, not(containsString("application.secret")));
     }
 
     @Test
-    public void testSecurityRelativePathIntoOtherDirectoryDoesNotWork() throws Exception {
-        // Some empty headers for now...
-        Map<String, String> headers = Maps.newHashMap();
-        // /redirect will send a location: redirect in the headers
+    void serveStaticWithoutFileNameParam() {
         String response = ninjaTestBrowser.makeRequest(
-                getServerAddress() + "assets/js/prettify.js/../../../conf/application.conf",
-                headers);
-        Assert.assertFalse(response.contains("application.secret"));
-    }
-
-    @Test
-    public void testSecurityRelativePathIntoOtherDirectoryDoesNotWorkWithEncodedSlashes() throws Exception {
-        // Some empty headers for now...
-        Map<String, String> headers = Maps.newHashMap();
-        // /redirect will send a location: redirect in the headers
-        String response = ninjaTestBrowser.makeRequest(
-                getServerAddress() + "assets/js/prettify.js%2F..%2F..%2F..%2Fconf%2Fapplication.conf",
-                headers);
-        Assert.assertFalse(response.contains("application.secret"));
-    }
-    
-    @Test
-    public void serveStaticWithoutFileNameParam() {
-        // Some empty headers for now...
-        Map<String, String> headers = Maps.newHashMap();
-
-        String response = ninjaTestBrowser.makeRequest(
-            getServerAddress() + "robots.txt",
-            headers);
+            getServerAddress() + "robots.txt");
 
         assertThat(response, containsString("User-agent: *"));
     }
-
 }

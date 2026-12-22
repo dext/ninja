@@ -13,7 +13,7 @@ server.
 <pre class="prettyprint">
 public class ApplicationControllerTest extends NinjaTest {
 
-    @Before
+    @BeforeEach
     public void setup() {
 
         ninjaTestBrowser.makeRequest(getServerAddress() + "setup");
@@ -46,7 +46,7 @@ of course set different headers and send form requests.
 We also recommend that each test method contains a method that makes sure that 
 a database in the background
 gets reset to a certain well defined state. 
-This is done by a @Before method that calls a certain URL.
+This is done by a @BeforeEach method that calls a certain URL.
 
 NinjaTest provides access to the application internal Guice injector
  (use method <code>public Injector getInjector();</code> ).

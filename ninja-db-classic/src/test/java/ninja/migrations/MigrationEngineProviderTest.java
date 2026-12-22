@@ -20,67 +20,42 @@ import com.google.inject.AbstractModule;
 import ninja.utils.NinjaMode;
 import ninja.utils.NinjaPropertiesImpl;
 
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
+import org.junit.jupiter.api.Test;
 
 import com.google.inject.Guice;
 import com.google.inject.Injector;
-import com.google.inject.Provider;
 import ninja.migrations.flyway.MigrationEngineFlyway;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
 import static org.hamcrest.CoreMatchers.instanceOf;
-import static org.junit.Assert.assertThat;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-public class MigrationEngineProviderTest {
-    
-    @Rule
-    public ExpectedException thrown = ExpectedException.none();
-    
+class MigrationEngineProviderTest {
+    private final NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
+
     @Test
-    public void defaultImplementation() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder()
-                .withMode(NinjaMode.test)
-                .build();   
-        
+    void usesFlywayByDefault() {
         ninjaProperties.setProperty(NinjaConstant.MIGRATION_ENGINE_IMPLEMENTATION, null);
-        
-        Injector injector = Guice.createInjector(new MigrationClassicModule(),
-                new AbstractModule() {
-                    @Override
-                    protected void configure() {
-                        bind(NinjaProperties.class).toInstance(ninjaProperties);
-                    }
-                });
-                
-        
-        Provider<MigrationEngine> provider = injector.getProvider(MigrationEngine.class);
-        
-        assertThat(provider.get(), instanceOf(MigrationEngineFlyway.class));
+
+        assertThat(injector().getProvider(MigrationEngine.class).get(), instanceOf(MigrationEngineFlyway.class));
     }
-    
-    
+
     @Test
-    public void missingImplementationThrowsExceptionOnUseNotCreate() {
-        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder()
-                .withMode(NinjaMode.test)
-                .build();     
-        
+    void missingImplementationFailsOnUseNotOnCreation() {
         ninjaProperties.setProperty(NinjaConstant.MIGRATION_ENGINE_IMPLEMENTATION, "not_existing_implementation");
-        
-        Injector injector = Guice.createInjector(new MigrationClassicModule(),
-                new AbstractModule() {
-                    @Override
-                    protected void configure() {
-                        bind(NinjaProperties.class).toInstance(ninjaProperties);
-                    }
-                });
-        
-        Provider<MigrationEngine> provider = injector.getProvider(MigrationEngine.class);
-        
-        // this will not work => we expect a runtime exception...
-        thrown.expect(RuntimeException.class);
-        MigrationEngine migrationEngine = injector.getInstance(MigrationEngine.class);
+        Injector injector = injector();
+        injector.getProvider(MigrationEngine.class);
+
+        assertThrows(RuntimeException.class, () -> injector.getInstance(MigrationEngine.class));
+    }
+
+    private Injector injector() {
+        return Guice.createInjector(new MigrationClassicModule(), new AbstractModule() {
+            @Override
+            protected void configure() {
+                bind(NinjaProperties.class).toInstance(ninjaProperties);
+            }
+        });
     }
 }

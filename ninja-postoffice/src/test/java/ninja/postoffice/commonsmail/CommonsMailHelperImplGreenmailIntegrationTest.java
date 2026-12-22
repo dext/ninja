@@ -16,65 +16,56 @@
 
 package ninja.postoffice.commonsmail;
 
-import static org.junit.Assert.assertEquals;
-
+import com.icegreen.greenmail.util.GreenMail;
+import com.icegreen.greenmail.util.ServerSetup;
 import java.io.IOException;
 import java.net.ServerSocket;
-
 import javax.mail.internet.InternetAddress;
-
 import ninja.postoffice.Mail;
 import ninja.postoffice.Postoffice;
 import ninja.postoffice.common.MailImplTestHelper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-
-import com.icegreen.greenmail.util.GreenMail;
-import com.icegreen.greenmail.util.ServerSetup;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Full integration test. Check that emails really go out...
- * 
+ *
  * Smtp server is Greenmail.
- * 
+ *
  * Stolen from: http://developer.vz.net/2011/11/08/unit-testing-java-mail-code/
- * 
+ *
  * @author rbauer
- * 
+ *
  */
-public class CommonsMailHelperImplGreenmailIntegrationTest {
-
+class CommonsMailHelperImplGreenmailIntegrationTest {
     private GreenMail greenMail;
 
-    private int SMTP_TEST_PORT;
+    private int smtpPort;
 
-    @Before
-    public final void setUp() {
+    @BeforeEach
+    void setUp() {
+        smtpPort = findAvailablePort(2000, 10000);
 
-        SMTP_TEST_PORT = findAvailablePort(2000, 10000);
-
-        greenMail = new GreenMail(new ServerSetup(SMTP_TEST_PORT, null, "smtp"));
+        greenMail = new GreenMail(new ServerSetup(smtpPort, null, "smtp"));
         greenMail.start();
     }
 
-    @After
-    public final void tearDown() {
-        if (greenMail != null) {
-            greenMail.stop();
-        }
+    @AfterEach
+    void tearDown() {
+        greenMail.stop();
     }
 
     @Test
-    public void testCommonsMailer() throws Exception {
-
+    void sendsTheMail() throws Exception {
         Mail mail = MailImplTestHelper.getMailImplWithDemoContent();
 
         // setup the postoffice:
         CommonsmailHelper commonsmailHelper = new CommonsmailHelperImpl();
         Postoffice postoffice =
-                new PostofficeCommonsmailImpl(commonsmailHelper, "localhost", SMTP_TEST_PORT, false, false, false,
+                new PostofficeCommonsmailImpl(commonsmailHelper, "localhost", smtpPort, false, false, false,
                         null, null, false);
 
         postoffice.send(mail);
@@ -83,7 +74,6 @@ public class CommonsMailHelperImplGreenmailIntegrationTest {
                 .getFrom()[0]).getAddress());
 
         assertEquals("subject", greenMail.getReceivedMessages()[0].getSubject());
-
     }
 
     private static int findAvailablePort(int min, int max) {
@@ -98,5 +88,4 @@ public class CommonsMailHelperImplGreenmailIntegrationTest {
         throw new IllegalStateException("Could not find available port in range " + min + " to "
                 + max);
     }
-
 }

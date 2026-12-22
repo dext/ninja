@@ -16,25 +16,20 @@
 
 package ninja.utils;
 
-import static org.junit.Assert.assertEquals;
-
 import java.util.Random;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-public class SecretGeneratorTest {
-
-    @Test
-    public void testGenerateSecret() {
-        
-        assertEquals("5EJYQbXUb81LhuSoNO5l4eh2ZrNPoUBzZaGNixcPOFUsKzRkpTOeu9sm8CGUKaXZ",
-                SecretGenerator.generateSecret(new Random(323232L)));
-
-        assertEquals("oC8rHI6rDAiYSgMKHP6b4NlWG8UDdo5ALy66t3h2A5mhwWIBGjdyeFDBCoUn8Cov",
-                SecretGenerator.generateSecret(new Random(2L)));
-        
-        assertEquals("0C27oI94jXZkXyB0ID8ZPq1zinxNmrenSwItFwRXphCKOC6ZwGTFX3nYZsYKafxw",
-                SecretGenerator.generateSecret(new Random(3L)));
+class SecretGeneratorTest {
+    @ParameterizedTest(name = "seed {0}")
+    @CsvSource(textBlock = """
+            323232, 5EJYQbXUb81LhuSoNO5l4eh2ZrNPoUBzZaGNixcPOFUsKzRkpTOeu9sm8CGUKaXZ
+            2,      oC8rHI6rDAiYSgMKHP6b4NlWG8UDdo5ALy66t3h2A5mhwWIBGjdyeFDBCoUn8Cov
+            3,      0C27oI94jXZkXyB0ID8ZPq1zinxNmrenSwItFwRXphCKOC6ZwGTFX3nYZsYKafxw
+            """)
+    void generateSecret(long seed, String expectedSecret) {
+        assertEquals(expectedSecret, SecretGenerator.generateSecret(new Random(seed)));
     }
-
 }

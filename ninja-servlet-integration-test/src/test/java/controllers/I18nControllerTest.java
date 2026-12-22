@@ -16,110 +16,43 @@
 
 package controllers;
 
-import static org.junit.Assert.assertTrue;
-
 import java.util.Map;
-
 import ninja.NinjaTest;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-import org.junit.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 
-import com.google.common.collect.Maps;
+class I18nControllerTest extends NinjaTest {
+    private static final String TEXT_EN =
+            "Hello - this is an i18n message in the templating engine with placeholder: Yea!";
+    private static final String TEXT_DE =
+            "Hallo - das ist eine internationalisierte Nachricht in der Templating Engine mit placeholder: Yea!";
 
-public class I18nControllerTest extends NinjaTest {
-    
-    String TEXT_EN = "Hello - this is an i18n message in the templating engine with placeholder: Yea!";
-    String TEXT_DE = "Hallo - das ist eine internationalisierte Nachricht in der Templating Engine mit placeholder: Yea!";
-
-    @Test
-    public void testThatI18nWorksEn() {
-
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Accept-Language", "en-US");
-
-        String result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/i18n", headers);
-
-        assertTrue(result
-                .contains(TEXT_EN));
-
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "en-US, " + TEXT_EN,
+            "de-DE, " + TEXT_DE,
+            "de-DE, Implicit language is: de-DE"
+    })
+    void languageComesFromTheAcceptLanguageHeader(String acceptLanguage, String expectedText) {
+        assertThat(request("/i18n", acceptLanguage), containsString(expectedText));
     }
 
-    @Test
-    public void testThatI18nWorksDe() {
-
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Accept-Language", "de-DE");
-
-        String result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/i18n", headers);
-
-        assertTrue(result
-                .contains(TEXT_DE));
-
-    }
-    
-    @Test
-    public void testThatImplicitParameterWorks() {
-
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Accept-Language", "de-DE");
-
-        String result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/i18n", headers);
-
-        assertTrue(result
-                .contains("Implicit language is: de-DE"));
-
-    }
-    
-    
-    @Test
-    public void testThatExplicitLangSettingWorks() {
-
-        // 1) test that overriding of accept-language header works
-        Map<String, String> headers = Maps.newHashMap();
-        headers.put("Accept-Language", "de-DE");
-
-        String result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/i18n/en", headers);
-
-        assertTrue(result
-                .contains(TEXT_EN));
-        
-        
-        // 2) test that fallback is accept-language header
-        headers = Maps.newHashMap();
-        headers.put("Accept-Language", "de-DE");
-
-        result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/i18n/tk", headers);
-
-        assertTrue(result
-                .contains(TEXT_EN));
-        
-        
-        // 3) test when no accept-lanugage is present => fallback should be
-        //    language on the root.
-        headers = Maps.newHashMap();
-
-        result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/i18n/tk", headers);
-
-        assertTrue(result
-                .contains(TEXT_EN));
-        
-        
-        // 4) normal operation
-        headers = Maps.newHashMap();
-        headers.put("Accept-Language", "de-DE");
-
-        result = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "/i18n/de", headers);
-
-        assertTrue(result
-                .contains(TEXT_DE));
-
+    @ParameterizedTest(name = "{0}, Accept-Language {1}")
+    @CsvSource({
+            "/i18n/en, de-DE, " + TEXT_EN,
+            "/i18n/de, de-DE, " + TEXT_DE,
+            "/i18n/tk, de-DE, " + TEXT_EN,
+            "/i18n/tk, , " + TEXT_EN
+    })
+    void explicitLanguageWins(String path, String acceptLanguage, String expectedText) {
+        assertThat(request(path, acceptLanguage), containsString(expectedText));
     }
 
+    private String request(String path, String acceptLanguage) {
+        Map<String, String> headers = acceptLanguage == null ? Map.of() : Map.of("Accept-Language", acceptLanguage);
+        return ninjaTestBrowser.makeRequest(getServerAddress() + path, headers);
+    }
 }

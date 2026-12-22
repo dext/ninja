@@ -16,171 +16,83 @@
 
 package ninja.build;
 
-import com.google.code.tempusfugit.temporal.Condition;
-import com.google.code.tempusfugit.temporal.Duration;
-import com.google.code.tempusfugit.temporal.Timeout;
-import org.junit.Test;
-import org.zeroturnaround.exec.ProcessResult;
+import org.junit.jupiter.api.Test;
 import org.zeroturnaround.exec.StartedProcess;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.IOException;
-import java.io.UnsupportedEncodingException;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
+import static com.google.code.tempusfugit.temporal.Duration.millis;
+import static com.google.code.tempusfugit.temporal.Timeout.timeout;
 import static com.google.code.tempusfugit.temporal.WaitFor.waitOrTimeout;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class RunClassInSeparateJvmMachineTest {
-    
-    public List<String> getOurClassPath() throws IOException {
-        String classpath = System.getProperty("java.class.path");
-        String[] classpathEntries = classpath.split(File.pathSeparator);
-        
-        return Arrays.asList(classpathEntries);
-    }
-    
-    public Condition fakeDaemonCondition(final ByteArrayOutputStream baos) {
-        return new Condition() {
-            @Override
-            public boolean isSatisfied() {
-                try {
-                    return baos.toString("UTF-8").trim().equals("Hello, i am a fake daemon");
-                } catch (UnsupportedEncodingException ex) {
-                    throw new RuntimeException(ex);
-                }
-            }
-        };
-    }
-    
-    public boolean isAlive(Process p) {
-        try {
-            p.exitValue();
-            return false;
-        } catch (Exception e) {
-            // exception only thrown if process has not yet terminated
-            return true;
-        }
-    }
-    
-    @Test
-    public void startProcess() throws Exception {
-        
-        RunClassInSeparateJvmMachine rcsjm = new RunClassInSeparateJvmMachine (
+class RunClassInSeparateJvmMachineTest {
+    private final RunClassInSeparateJvmMachine machine = new RunClassInSeparateJvmMachine(
             "FakeDaemon",
             FakeDaemonMain.class.getName(),
-            getOurClassPath(),
-            Collections.EMPTY_LIST,
-            new File(".")
-        );
-        
-        // override output so we can capture it
-        final ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        
-        rcsjm.setOutput(baos);
-        
-        StartedProcess startedProcess = rcsjm.startProcess();
-        
-        assertTrue(isAlive(startedProcess.getProcess()));
-        
-        waitOrTimeout(fakeDaemonCondition(baos), Timeout.timeout(Duration.millis(10000)));
-        
+            List.of(System.getProperty("java.class.path").split(File.pathSeparator)),
+            List.of(),
+            new File("."));
+
+    private final ByteArrayOutputStream output = captureOutput();
+
+    @Test
+    void startProcess() throws Exception {
+        StartedProcess startedProcess = machine.startProcess();
+
+        assertTrue(startedProcess.getProcess().isAlive());
+        waitForTheDaemonToSayHello(output);
+
         startedProcess.getProcess().destroy();
-        
-        ProcessResult processResult = startedProcess.getFuture().get();
-        
+        startedProcess.getFuture().get();
     }
-    
-    @Test
-    public void restart() throws Exception {
-        
-        RunClassInSeparateJvmMachine rcsjm = new RunClassInSeparateJvmMachine (
-            "FakeDaemon",
-            FakeDaemonMain.class.getName(),
-            getOurClassPath(),
-            Collections.EMPTY_LIST,
-            new File(".")
-        );
-        
-        // override output so we can capture it
-        final ByteArrayOutputStream baos1 = new ByteArrayOutputStream();
-        
-        rcsjm.setOutput(baos1);
-        
-        rcsjm.restart();
-        
-        StartedProcess startedProcess1 = rcsjm.getActiveProcess();
-        
-        assertTrue(isAlive(startedProcess1.getProcess()));
 
-        waitOrTimeout(fakeDaemonCondition(baos1), Timeout.timeout(Duration.millis(10000)));
-        
-        
-        // override output so we can capture it
-        final ByteArrayOutputStream baos2 = new ByteArrayOutputStream();
-        
-        rcsjm.setOutput(baos2);
-        
-        rcsjm.restart();
-        
-        StartedProcess startedProcess2 = rcsjm.getActiveProcess();
-        
-        assertTrue(isAlive(startedProcess2.getProcess()));
-        
-        assertFalse(isAlive(startedProcess1.getProcess()));
-        
-        assertFalse(startedProcess1.equals(startedProcess2));
-
-        waitOrTimeout(fakeDaemonCondition(baos2), Timeout.timeout(Duration.millis(10000)));
-        
-    }
-    
     @Test
-    public void multipleRestartsReallyQuickly() throws Exception {
-        
-        RunClassInSeparateJvmMachine rcsjm = new RunClassInSeparateJvmMachine (
-            "FakeDaemon",
-            FakeDaemonMain.class.getName(),
-            getOurClassPath(),
-            Collections.EMPTY_LIST,
-            new File(".")
-        );
-        
-        // override output so we can capture it
-        final ByteArrayOutputStream baos1 = new ByteArrayOutputStream();
-        
-        rcsjm.setOutput(baos1);
-        
-        rcsjm.restart();
-        
-        StartedProcess startedProcess1 = rcsjm.getActiveProcess();
-        
-        rcsjm.restart();
-        
-        StartedProcess startedProcess2 = rcsjm.getActiveProcess();
-        
-        rcsjm.restart();
-        
-        StartedProcess startedProcess3 = rcsjm.getActiveProcess();
-        
-        rcsjm.restart();
-        
-        StartedProcess startedProcess4 = rcsjm.getActiveProcess();
-        
-        assertTrue(isAlive(startedProcess4.getProcess()));
-        
-        assertFalse(isAlive(startedProcess1.getProcess()));
-        
-        assertFalse(isAlive(startedProcess2.getProcess()));
-        
-        assertFalse(isAlive(startedProcess3.getProcess()));
-        
-        assertFalse(startedProcess1.equals(startedProcess2));
-        
+    void restart() throws Exception {
+        StartedProcess first = restartMachine();
+        assertTrue(first.getProcess().isAlive());
+        waitForTheDaemonToSayHello(output);
+
+        ByteArrayOutputStream secondOutput = captureOutput();
+        StartedProcess second = restartMachine();
+
+        assertNotEquals(first, second);
+        assertTrue(second.getProcess().isAlive());
+        assertFalse(first.getProcess().isAlive());
+        waitForTheDaemonToSayHello(secondOutput);
     }
-    
+
+    @Test
+    void onlyTheLastProcessSurvivesQuickRestarts() {
+        StartedProcess first = restartMachine();
+        StartedProcess second = restartMachine();
+        StartedProcess third = restartMachine();
+        StartedProcess fourth = restartMachine();
+
+        assertNotEquals(first, second);
+        assertTrue(fourth.getProcess().isAlive());
+        assertFalse(first.getProcess().isAlive());
+        assertFalse(second.getProcess().isAlive());
+        assertFalse(third.getProcess().isAlive());
+    }
+
+    private StartedProcess restartMachine() {
+        machine.restart();
+        return machine.getActiveProcess();
+    }
+
+    private ByteArrayOutputStream captureOutput() {
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        machine.setOutput(captured);
+        return captured;
+    }
+
+    private static void waitForTheDaemonToSayHello(ByteArrayOutputStream output) throws Exception {
+        waitOrTimeout(() -> output.toString(UTF_8).trim().equals("Hello, i am a fake daemon"), timeout(millis(10000)));
+    }
 }

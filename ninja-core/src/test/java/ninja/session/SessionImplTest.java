@@ -18,50 +18,48 @@ package ninja.session;
 
 import ninja.Context;
 import ninja.Cookie;
-import ninja.Result;
 import ninja.utils.Clock;
 import ninja.utils.CookieEncryption;
 import ninja.utils.Crypto;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
 import ninja.utils.SecretGenerator;
-import org.hamcrest.CoreMatchers;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameter;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
-import org.mockito.MockitoAnnotations;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Arrays;
-import java.util.Collection;
-
-import static org.hamcrest.CoreMatchers.containsString;
-import static org.hamcrest.CoreMatchers.not;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@RunWith(Parameterized.class)
-public class SessionImplTest {
-
+@ParameterizedClass(name = "encrypted = {0}")
+@ValueSource(booleans = {false, true})
+@ExtendWith(MockitoExtension.class)
+class SessionImplTest {
     @Mock
     private Context context;
-
-    @Mock
-    private Result result;
 
     @Captor
     private ArgumentCaptor<Cookie> cookieCaptor;
@@ -76,60 +74,25 @@ public class SessionImplTest {
     Clock clock;
 
     @Parameter
-    public boolean encrypted;
+    boolean encrypted;
 
-    /**
-     * This method provides parameters for {@code encrypted} field. The first set contains {@code false} so that
-     * {@link CookieEncryption} is not initialized and test class is run without session cookie encryption. Second set
-     * contains {@code true} so that sessions cookies are encrypted.
-     *
-     * @return
-     */
-    @Parameters
-    public static Collection<Object[]> data() {
-        return Arrays.asList(new Object[][] { { false }, { true } });
-    }
-
-    @Before
-    public final void setUp() {
-
-        MockitoAnnotations.initMocks(this);
-
-        when(
-                ninjaProperties
-                .getInteger(NinjaConstant.sessionExpireTimeInSeconds))
-                .thenReturn(10000);
-        when(
-                ninjaProperties.getBooleanWithDefault(
-                        NinjaConstant.sessionSendOnlyIfChanged, true))
-                .thenReturn(true);
-        when(
-                ninjaProperties.getBooleanWithDefault(
-                        NinjaConstant.sessionTransferredOverHttpsOnly, true))
-                .thenReturn(true);
-        when(
-                ninjaProperties.getBooleanWithDefault(
-                        NinjaConstant.sessionHttpOnly, true)).thenReturn(true);
-
-        when(ninjaProperties.getOrDie(NinjaConstant.applicationSecret))
-                .thenReturn(SecretGenerator.generateSecret());
-
-        when(ninjaProperties.getOrDie(NinjaConstant.applicationCookiePrefix))
-                .thenReturn("NINJA");
-
-        when(clock.currentTimeMillis())
-            .thenReturn(System.currentTimeMillis());
-
-        when(ninjaProperties.getBooleanWithDefault(NinjaConstant.applicationCookieEncrypted, false)).thenReturn(encrypted);
+    @BeforeEach
+    void setUp() {
+        lenient().when(ninjaProperties.getInteger(NinjaConstant.sessionExpireTimeInSeconds)).thenReturn(10000);
+        lenient().when(ninjaProperties.getBooleanWithDefault(NinjaConstant.sessionSendOnlyIfChanged, true)).thenReturn(true);
+        lenient().when(ninjaProperties.getBooleanWithDefault(NinjaConstant.sessionTransferredOverHttpsOnly, true)).thenReturn(true);
+        lenient().when(ninjaProperties.getBooleanWithDefault(NinjaConstant.sessionHttpOnly, true)).thenReturn(true);
+        when(ninjaProperties.getOrDie(NinjaConstant.applicationSecret)).thenReturn(SecretGenerator.generateSecret());
+        lenient().when(ninjaProperties.getOrDie(NinjaConstant.applicationCookiePrefix)).thenReturn("NINJA");
+        lenient().when(ninjaProperties.getBooleanWithDefault(NinjaConstant.applicationCookieEncrypted, false)).thenReturn(encrypted);
+        lenient().when(clock.currentTimeMillis()).thenReturn(System.currentTimeMillis());
 
         encryption = new CookieEncryption(ninjaProperties);
         crypto = new Crypto(ninjaProperties);
-
     }
 
     @Test
-    public void testSessionDoesNotGetWrittenToResponseWhenEmptyAndOnlySentWhenChanged() {
-
+    void sessionDoesNotGetWrittenToResponseWhenEmptyAndOnlySentWhenChanged() {
         Session sessionCookie =
             createNewSession();
 
@@ -144,8 +107,7 @@ public class SessionImplTest {
     }
 
     @Test
-    public void testSessionCookieSettingWorks() {
-
+    void sessionCookieSettingWorks() {
         Session sessionCookie = createNewSession();
 
         sessionCookie.init(context);
@@ -177,129 +139,40 @@ public class SessionImplTest {
         }
         // Make sure that cookie contains timestamp
         assertTrue(cookieFromSign.contains(Session.TIMESTAMP_KEY));
+    }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void secureFlagFollowsTheConfiguration(boolean httpsOnly) {
+        lenient().when(ninjaProperties.getBooleanWithDefault(NinjaConstant.sessionTransferredOverHttpsOnly, true)).thenReturn(httpsOnly);
+
+        assertEquals(httpsOnly, savedSessionCookie().isSecure());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void httpOnlyFlagFollowsTheConfiguration(boolean httpOnly) {
+        lenient().when(ninjaProperties.getBooleanWithDefault(NinjaConstant.sessionHttpOnly, true)).thenReturn(httpOnly);
+
+        assertEquals(httpOnly, savedSessionCookie().isHttpOnly());
+    }
+
+    @ParameterizedTest(name = "[{0}] gives {1}")
+    @CsvSource(textBlock = """
+            # not configured
+            ,           LAX
+            ' strict ', STRICT
+            '  ',       LAX
+            Off,
+            """)
+    void sameSiteFollowsTheConfiguration(String configured, Cookie.SameSite expected) {
+        lenient().when(ninjaProperties.get(NinjaConstant.sessionSameSite)).thenReturn(configured);
+
+        assertEquals(expected, savedSessionCookie().getSameSite());
     }
 
     @Test
-    public void testHttpsOnlyWorks() {
-
-        Session sessionCookie = createNewSession();
-
-        sessionCookie.init(context);
-
-        sessionCookie.put("hello", "session!");
-
-        // put nothing => intentionally to check if no session cookie will be
-        // saved
-        sessionCookie.save(context);
-
-        // a cookie will be set
-        verify(context).addCookie(cookieCaptor.capture());
-
-        // verify some stuff on the set cookie
-        assertEquals(true, cookieCaptor.getValue().isSecure());
-    }
-
-    @Test
-    public void testNoHttpsOnlyWorks() {
-        // setup this testmethod
-        when(
-                ninjaProperties.getBooleanWithDefault(
-                        NinjaConstant.sessionTransferredOverHttpsOnly, true))
-                .thenReturn(false);
-
-        Session sessionCookie = createNewSession();
-
-        sessionCookie.init(context);
-
-        sessionCookie.put("hello", "session!");
-
-        // put nothing => intentionally to check if no session cookie will be
-        // saved
-        sessionCookie.save(context);
-
-        // a cookie will be set
-        verify(context).addCookie(cookieCaptor.capture());
-
-        // verify some stuff on the set cookie
-        assertEquals(false, cookieCaptor.getValue().isSecure());
-
-    }
-
-    @Test
-    public void testHttpOnlyWorks() {
-
-        Session sessionCookie = createNewSession();
-
-        sessionCookie.init(context);
-
-        sessionCookie.put("hello", "session!");
-
-        // put nothing => intentionally to check if no session cookie will be
-        // saved
-        sessionCookie.save(context);
-
-        // a cookie will be set
-        verify(context).addCookie(cookieCaptor.capture());
-
-        // verify some stuff on the set cookie
-        assertEquals(true, cookieCaptor.getValue().isHttpOnly());
-
-    }
-
-    @Test
-    public void testNoHttpOnlyWorks() {
-        // setup this testmethod
-        when(
-                ninjaProperties.getBooleanWithDefault(
-                        NinjaConstant.sessionHttpOnly, true)).thenReturn(false);
-
-        Session sessionCookie = createNewSession();
-
-        sessionCookie.init(context);
-
-        sessionCookie.put("hello", "session!");
-
-        // put nothing => intentionally to check if no session cookie will be
-        // saved
-        sessionCookie.save(context);
-
-        // a cookie will be set
-        verify(context).addCookie(cookieCaptor.capture());
-
-        // verify some stuff on the set cookie
-        assertEquals(false, cookieCaptor.getValue().isHttpOnly());
-
-    }
-
-    @Test
-    public void sessionCookieIsSameSiteLaxByDefault() {
-        assertEquals(Cookie.SameSite.LAX, savedSessionCookie().getSameSite());
-    }
-
-    @Test
-    public void sessionCookieUsesConfiguredSameSite() {
-        when(ninjaProperties.get(NinjaConstant.sessionSameSite)).thenReturn(" strict ");
-
-        assertEquals(Cookie.SameSite.STRICT, savedSessionCookie().getSameSite());
-    }
-
-    @Test
-    public void sessionCookieIsSameSiteLaxWhenConfiguredBlank() {
-        when(ninjaProperties.get(NinjaConstant.sessionSameSite)).thenReturn("  ");
-
-        assertEquals(Cookie.SameSite.LAX, savedSessionCookie().getSameSite());
-    }
-
-    @Test
-    public void sessionCookieHasNoSameSiteWhenConfiguredOff() {
-        when(ninjaProperties.get(NinjaConstant.sessionSameSite)).thenReturn("Off");
-
-        assertNull(savedSessionCookie().getSameSite());
-    }
-
-    @Test
-    public void clearedSessionCookieKeepsSameSite() {
+    void clearedSessionCookieKeepsSameSite() {
         when(context.hasCookie("NINJA_SESSION")).thenReturn(true);
         Session sessionCookie = createNewSession();
         sessionCookie.init(context);
@@ -312,11 +185,11 @@ public class SessionImplTest {
         assertEquals(Cookie.SameSite.LAX, cookieCaptor.getValue().getSameSite());
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void unknownSameSiteValueIsRejected() {
+    @Test
+    void unknownSameSiteValueIsRejected() {
         when(ninjaProperties.get(NinjaConstant.sessionSameSite)).thenReturn("Laxx");
 
-        createNewSession();
+        assertThrows(IllegalArgumentException.class, () -> createNewSession());
     }
 
     private Cookie savedSessionCookie() {
@@ -329,8 +202,7 @@ public class SessionImplTest {
     }
 
     @Test
-    public void testThatCookieSavingAndInitingWorks() {
-
+    void cookieSavingAndInitingWorks() {
         Session sessionCookie = createNewSession();
 
         sessionCookie.init(context);
@@ -364,12 +236,10 @@ public class SessionImplTest {
         assertEquals("value1", sessionCookie2.get("key1"));
         assertEquals("value2", sessionCookie2.get("key2"));
         assertEquals("value3", sessionCookie2.get("key3"));
-
     }
 
     @Test
-    public void testThatCorrectMethodOfNinjaPropertiesIsUsedSoThatStuffBreaksWhenPropertyIsAbsent() {
-
+    void correctMethodOfNinjaPropertiesIsUsedSoThatStuffBreaksWhenPropertyIsAbsent() {
         // we did not set the cookie prefix
         when(ninjaProperties.getOrDie(NinjaConstant.applicationCookiePrefix))
                 .thenReturn(null);
@@ -381,7 +251,7 @@ public class SessionImplTest {
     }
 
     @Test
-    public void testSessionCookieDelete() {
+    void sessionCookieDelete() {
         Session sessionCookie = createNewSession();
         sessionCookie.init(context);
         final String key = "mykey";
@@ -399,8 +269,7 @@ public class SessionImplTest {
     }
 
     @Test
-    public void testGetAuthenticityTokenWorks() {
-
+    void getAuthenticityTokenWorks() {
         Session sessionCookie = createNewSession();
 
         sessionCookie.init(context);
@@ -413,12 +282,10 @@ public class SessionImplTest {
         assertTrue(cookieValueWithoutSign.contains(Session.AUTHENTICITY_KEY + "=" + authenticityToken));
         // also make sure the timestamp is there:
         assertTrue(cookieValueWithoutSign.contains(Session.TIMESTAMP_KEY));
-
     }
 
     @Test
-    public void testGetIdTokenWorks() {
-
+    void getIdTokenWorks() {
         Session sessionCookie = createNewSession();
 
         sessionCookie.init(context);
@@ -430,11 +297,10 @@ public class SessionImplTest {
         assertTrue(valueWithoutSign.contains(Session.ID_KEY + "=" + idToken));
         // also make sure the timestamp is there:
         assertTrue(valueWithoutSign.contains(Session.TIMESTAMP_KEY));
-
     }
 
     @Test
-    public void testThatCookieUsesContextPath() {
+    void cookieUsesContextPath() {
         Mockito.when(context.getContextPath()).thenReturn("/my_context");
         Session sessionCookie = createNewSession();
         sessionCookie.init(context);
@@ -444,11 +310,11 @@ public class SessionImplTest {
 
         verify(context).addCookie(cookieCaptor.capture());
         Cookie cookie = cookieCaptor.getValue();
-        assertThat(cookie.getPath(), CoreMatchers.equalTo("/my_context/"));
+        assertThat(cookie.getPath(), equalTo("/my_context/"));
     }
 
     @Test
-    public void testExpiryTime() {
+    void expiryTime() {
         // 1. Check that session is still saved when expiry time is set
 
         Session sessionCookie1 = createNewSession();
@@ -458,13 +324,13 @@ public class SessionImplTest {
 
         sessionCookie1.setExpiryTime(10 * 1000L);
 
-        assertThat(sessionCookie1.get("a"), CoreMatchers.equalTo("2"));
+        assertThat(sessionCookie1.get("a"), equalTo("2"));
 
         sessionCookie1.save(context);
 
         Session sessionCookie2 = roundTrip(sessionCookie1);
 
-        assertThat(sessionCookie2.get("a"), CoreMatchers.equalTo("2"));
+        assertThat(sessionCookie2.get("a"), equalTo("2"));
 
         // 2. Check that session is invalidated when past the expiry time
 
@@ -477,7 +343,7 @@ public class SessionImplTest {
     }
 
     @Test
-    public void testExpiryTimeRoundTrip() {
+    void expiryTimeRoundTrip() {
         // Round trip the session cookie with an expiry time in the future
         // Then remove the expiration time to make sure it is still valid
         when(
@@ -491,13 +357,13 @@ public class SessionImplTest {
 
         sessionCookie1.setExpiryTime(10 * 1000L);
 
-        assertThat(sessionCookie1.get("a"), CoreMatchers.equalTo("2"));
+        assertThat(sessionCookie1.get("a"), equalTo("2"));
 
         Session sessionCookie2 = roundTrip(sessionCookie1);
 
-        assertThat(sessionCookie2.get("a"), CoreMatchers.equalTo("2"));
+        assertThat(sessionCookie2.get("a"), equalTo("2"));
 
-        assertThat(sessionCookie2.get(Session.EXPIRY_TIME_KEY), CoreMatchers.equalTo("10000"));
+        assertThat(sessionCookie2.get(Session.EXPIRY_TIME_KEY), equalTo("10000"));
 
         sessionCookie2.setExpiryTime(null);
 
@@ -505,10 +371,13 @@ public class SessionImplTest {
 
         assertNull(sessionCookie3.get(Session.EXPIRY_TIME_KEY));
     }
-    
-    @Test
-    public void testThatCookieDoesNotUseApplicationDomainWhenNotSet() {
-        when(ninjaProperties.get(NinjaConstant.applicationCookieDomain)).thenReturn(null);
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "domain.com")
+    void cookieUsesTheApplicationDomain(String domain) {
+        lenient().when(ninjaProperties.get(NinjaConstant.applicationCookieDomain)).thenReturn(domain);
+
         Session sessionCookie = createNewSession();
         sessionCookie.init(context);
         sessionCookie.put("anykey", "anyvalue");
@@ -516,114 +385,48 @@ public class SessionImplTest {
         sessionCookie.save(context);
 
         verify(context).addCookie(cookieCaptor.capture());
-        Cookie cookie = cookieCaptor.getValue();
-        assertThat(cookie.getDomain(), CoreMatchers.equalTo(null));
+        assertEquals(domain, cookieCaptor.getValue().getDomain());
     }
-    
-    @Test
-    public void testThatCookieUseApplicationDomain() {
-        when(ninjaProperties.get(NinjaConstant.applicationCookieDomain)).thenReturn("domain.com");
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "domain.com")
+    void clearingTheSessionExpiresItsCookie(String domain) {
+        lenient().when(ninjaProperties.get(NinjaConstant.applicationCookieDomain)).thenReturn(domain);
         Session sessionCookie = createNewSession();
         sessionCookie.init(context);
         sessionCookie.put("anykey", "anyvalue");
-
-        sessionCookie.save(context);
-
-        verify(context).addCookie(cookieCaptor.capture());
-        Cookie cookie = cookieCaptor.getValue();
-        assertThat(cookie.getDomain(), CoreMatchers.equalTo("domain.com"));
-    }
-    
-    @Test
-    public void testThatCookieClearWorks() {
-        String applicationCookieName = ninjaProperties.getOrDie(
-                NinjaConstant.applicationCookiePrefix)
-                + ninja.utils.NinjaConstant.SESSION_SUFFIX;
-        
-        // First roundtrip
-        Session sessionCookie = createNewSession();
-        sessionCookie.init(context);
-        sessionCookie.put("anykey", "anyvalue");
-
         Session sessionCookieWithValues = roundTrip(sessionCookie);
-        
-        // Second roundtrip with cleared session
+
         sessionCookieWithValues.clear();
-        when(context.hasCookie(applicationCookieName)).thenReturn(true);
-        
-        // Third roundtrip
-        String cookieValue = captureFinalCookie(sessionCookieWithValues);
-        assertThat(cookieValue, not(containsString("anykey")));
-        
-        assertThat(cookieCaptor.getValue().getDomain(), CoreMatchers.equalTo(null));
-        assertThat(cookieCaptor.getValue().getMaxAge(), CoreMatchers.equalTo(0));
+        when(context.hasCookie("NINJA_SESSION")).thenReturn(true);
+
+        assertThat(captureFinalCookie(sessionCookieWithValues), not(containsString("anykey")));
+        assertEquals(domain, cookieCaptor.getValue().getDomain());
+        assertEquals(0, cookieCaptor.getValue().getMaxAge());
     }
-    
-    @Test
-    public void testThatCookieClearWorksWithApplicationDomain() {
-       String applicationCookieName = ninjaProperties.getOrDie(
-                NinjaConstant.applicationCookiePrefix)
-                + ninja.utils.NinjaConstant.SESSION_SUFFIX;
-       when(ninjaProperties.get(NinjaConstant.applicationCookieDomain)).thenReturn("domain.com");
-        
-        // First roundtrip
-        Session sessionCookie = createNewSession();
-        sessionCookie.init(context);
-        sessionCookie.put("anykey", "anyvalue");
-
-        Session sessionCookieWithValues = roundTrip(sessionCookie);
-        
-        // Second roundtrip with cleared session
-        sessionCookieWithValues.clear();
-        when(context.hasCookie(applicationCookieName)).thenReturn(true);
-        
-        // Third roundtrip
-        String cookieValue = captureFinalCookie(sessionCookieWithValues);
-        assertThat(cookieValue, not(containsString("anykey")));
-        
-        assertThat(cookieCaptor.getValue().getDomain(), CoreMatchers.equalTo("domain.com"));
-        assertThat(cookieCaptor.getValue().getMaxAge(), CoreMatchers.equalTo(0));
-    }    
 
     @Test
-    public void testSessionEncryptionKeysMismatch() {
-
-        if (!encrypted) {
-            assertTrue("N/A for plain session cookies without encryption", true);
-            return;
-        }
-
-        // (1) create session with some data and save
-        Session session_1 = createNewSession();
-        session_1.init(context);
-        session_1.put("key", "value");
-        session_1.save(context);
-
-        // (2) verify that cookie with our data is created and added to context
+    void changingTheSecretClearsOnlyAnEncryptedSession() {
+        Session session = createNewSession();
+        session.init(context);
+        session.put("key", "value");
+        session.save(context);
         verify(context).addCookie(cookieCaptor.capture());
-        assertEquals("value", session_1.get("key"));
+        assertEquals("value", session.get("key"));
+        when(context.getCookie("NINJA_SESSION")).thenReturn(cookieCaptor.getValue());
 
-        // save reference to our cookie - we will use it to init sessions below
-        Cookie cookie = cookieCaptor.getValue();
+        Session sameSecret = createNewSession();
+        sameSecret.init(context);
+        assertEquals("value", sameSecret.get("key"));
 
-        // (3) create new session with the same cookie and assert that it still has our data
-        Session session_2 = createNewSession();
-        when(context.getCookie("NINJA_SESSION")).thenReturn(cookie);
-        session_2.init(context);
-        assertFalse(session_2.isEmpty());
-        assertEquals("value", session_2.get("key"));
-
-        // (4) now we change our application secret and thus our encryption key is modified
-        when(ninjaProperties.getOrDie(NinjaConstant.applicationSecret))
-                .thenReturn(SecretGenerator.generateSecret());
+        lenient().when(ninjaProperties.getOrDie(NinjaConstant.applicationSecret)).thenReturn(SecretGenerator.generateSecret());
         encryption = new CookieEncryption(ninjaProperties);
 
-        // (5) creating new session with the same cookie above would result in clean session
-        // because that cookie was encrypted with another key and decryption with the new key
-        // is not possible; usually such a case throws `javax.crypto.BadPaddingException`
-        Session session_3 = createNewSession();
-        session_3.init(context);
-        assertTrue(session_3.isEmpty());
+        // the signature still uses the old secret, so only decryption can fail here
+        Session otherSecret = createNewSession();
+        otherSecret.init(context);
+        assertEquals(encrypted, otherSecret.isEmpty());
     }
 
     private Session roundTrip(Session sessionCookie1) {

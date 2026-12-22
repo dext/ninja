@@ -17,66 +17,49 @@
 package ninja.jpa;
 
 import org.aopalliance.intercept.MethodInvocation;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-@RunWith(MockitoJUnitRunner.class)
-public class UnitOfWorkInterceptorTest {
-    
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
+@ExtendWith(MockitoExtension.class)
+class UnitOfWorkInterceptorTest {
     @Mock
     MethodInvocation methodInvocation;
-    
+
     @Mock
     com.google.inject.persist.UnitOfWork unitOfWork;
-    
-    
-    @Test
-    public void assertThatSimultaneouslyUsingAnnotationOnManyLevelsWorks() throws Throwable {
-        
-        // only the most outer annotation should open and close stuff...
 
-        UnitOfWorkInterceptor unitOfWorkInterceptor = new UnitOfWorkInterceptor();
-        unitOfWorkInterceptor.unitOfWork = unitOfWork;
-        // already started...
-        unitOfWorkInterceptor.didWeStartWork.set(Boolean.TRUE);
-        
-        // execute method invocation
-        unitOfWorkInterceptor.invoke(methodInvocation);
-        
-        // no unitOfWork begin
-        Mockito.verify(unitOfWork, Mockito.never()).begin();
-        // no unitOfWork ended
-        Mockito.verify(unitOfWork, Mockito.never()).end();
-        
-        // but method has been invoked
-        Mockito.verify(methodInvocation).proceed();
-        
-    }
-    
-    
-    @Test
-    public void assertAnnotationStartsAndEndsNewUnitOfWork() throws Throwable {
-        
-        // only the most outer annotation should open and close stuff...
+    private final UnitOfWorkInterceptor unitOfWorkInterceptor = new UnitOfWorkInterceptor();
 
-        UnitOfWorkInterceptor unitOfWorkInterceptor = new UnitOfWorkInterceptor();
+    @BeforeEach
+    void setUp() {
         unitOfWorkInterceptor.unitOfWork = unitOfWork;
-        
-        // execute method invocation
-        unitOfWorkInterceptor.invoke(methodInvocation);
-        
-        // no unitOfWork begin
-        Mockito.verify(unitOfWork).begin();
-        // no unitOfWork ended
-        Mockito.verify(unitOfWork).end();
-        
-        // but method has been invoked
-        Mockito.verify(methodInvocation).proceed();
-        
     }
-    
+
+    @Test
+    void joinsAUnitOfWorkThatIsAlreadyStarted() throws Throwable {
+        unitOfWorkInterceptor.didWeStartWork.set(true);
+
+        unitOfWorkInterceptor.invoke(methodInvocation);
+
+        verifyNoInteractions(unitOfWork);
+        verify(methodInvocation).proceed();
+    }
+
+    @Test
+    void startsAndEndsANewUnitOfWork() throws Throwable {
+        unitOfWorkInterceptor.invoke(methodInvocation);
+
+        InOrder inOrder = inOrder(unitOfWork, methodInvocation);
+        inOrder.verify(unitOfWork).begin();
+        inOrder.verify(methodInvocation).proceed();
+        inOrder.verify(unitOfWork).end();
+    }
 }

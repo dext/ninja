@@ -18,84 +18,84 @@ package ninja.utils;
 import com.google.common.collect.ImmutableMap;
 import com.google.inject.Injector;
 import com.google.inject.Module;
-import ninja.standalone.Console;
-import ninja.standalone.Standalone;
-import org.assertj.core.api.Assertions;
-import org.junit.Test;
-import org.mockito.Mockito;
-
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import ninja.standalone.Console;
+import ninja.standalone.Standalone;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
+import static org.assertj.core.api.Assertions.assertThat;
 
-public class NinjaTestServerTest {
-        
+class NinjaTestServerTest {
+    @BeforeEach
+    void forgetTheLastStart() {
+        MockStandalone.startCalled = false;
+    }
+
     @Test
-    public void overrideProperties_works() {
+    void passesOnTheOverriddenProperties() {
         Map<String, String> overrideProperties = ImmutableMap.of("key", "value");
         NinjaTestServer.builder()
                 .standaloneClass(MockStandalone.class)
                 .overrideProperties(overrideProperties)
                 .build();
-        
-        Assertions.assertThat(MockStandalone.overrideProperties).isEqualTo(overrideProperties);
-        Assertions.assertThat(MockStandalone.startCalled).isTrue();
 
+        assertThat(MockStandalone.overrideProperties).isEqualTo(overrideProperties);
+        assertThat(MockStandalone.startCalled).isTrue();
     }
-    
+
     @Test
-    public void port_works() {
+    void passesOnThePort() {
         int port = 12345;
         NinjaTestServer.builder()
                 .standaloneClass(MockStandalone.class)
                 .port(port)
                 .build();
-        
-        Assertions.assertThat(MockStandalone.port).isEqualTo(port);
-        Assertions.assertThat(MockStandalone.startCalled).isTrue();
+
+        assertThat(MockStandalone.port).isEqualTo(port);
+        assertThat(MockStandalone.startCalled).isTrue();
     }
-    
+
     @Test
-    public void overrideModule_works() {
+    void passesOnTheOverrideModule() {
         Module mockModule = Mockito.mock(Module.class);
-        
-        Map<String, String> overrideProperties = ImmutableMap.of("key", "value");
+
         NinjaTestServer.builder()
                 .standaloneClass(MockStandalone.class)
                 .overrideModule(mockModule)
                 .build();
-        
-        Assertions.assertThat(MockStandalone.overrideModule).isEqualTo(mockModule);
-        Assertions.assertThat(MockStandalone.startCalled).isTrue();
+
+        assertThat(MockStandalone.overrideModule).isEqualTo(mockModule);
+        assertThat(MockStandalone.startCalled).isTrue();
     }
-    
+
     @Test
-    public void ninjaMode_works() {
+    void passesOnTheNinjaMode() {
         NinjaMode ninjaMode = NinjaMode.prod;
-        
+
         NinjaTestServer.builder()
                 .standaloneClass(MockStandalone.class)
                 .ninjaMode(ninjaMode)
                 .build();
-        
-        Assertions.assertThat(MockStandalone.ninjaMode).isEqualTo(ninjaMode);
-        Assertions.assertThat(MockStandalone.startCalled).isTrue();
+
+        assertThat(MockStandalone.ninjaMode).isEqualTo(ninjaMode);
+        assertThat(MockStandalone.startCalled).isTrue();
     }
-    
 
     /**
      * The standalone is created via newInstance(). So we cannot
      * mock it right now.
-     * 
+     *
      * Therefore we use this workaround. A class with static
      * fields that we can later verify in our testcases.
-     * 
+     *
      * Not nice but works.
      */
     public static class MockStandalone implements Standalone {
-        
         public static NinjaMode ninjaMode = null;
         public static Integer port = null;
         public static Map<String, String> overrideProperties = null;
@@ -291,8 +291,5 @@ public class NinjaTestServerTest {
             this.startCalled = true;
             return this;
         }
-
     }
-   
-    
 }

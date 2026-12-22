@@ -20,19 +20,18 @@ import ninja.session.Session;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
 import org.apache.commons.codec.binary.Base64;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.*;
 
-@RunWith(MockitoJUnitRunner.class)
-public class BasicAuthFilterTest {
-
+@ExtendWith(MockitoExtension.class)
+class BasicAuthFilterTest {
     @Mock
     private NinjaProperties ninjaProperties;
 
@@ -53,96 +52,68 @@ public class BasicAuthFilterTest {
 
     private BasicAuthFilter basicAuthFilter;
 
-    @Before
-    public final void setup() {
-        String app = "Ninja";
-        String challenge = "Basic realm=\"" + app + "\"";
-
-        when(ninjaProperties.getWithDefault(NinjaConstant.applicationName, app))
-                .thenReturn(app);
+    @BeforeEach
+    void setup() {
+        when(ninjaProperties.getWithDefault(NinjaConstant.applicationName, "Ninja")).thenReturn("Ninja");
 
         basicAuthFilter = new BasicAuthFilter(ninja, ninjaProperties,
-                new UsernamePasswordValidator() {
+                (username, password) -> "james".equals(username) && "bond".equals(password));
+    }
 
-                    @Override
-                    public boolean validateCredentials(String username,
-                                                       String password) {
-                        return "james".equals(username)
-                                && "bond".equals(password);
-                    }
-                });
-
+    private void expectChallenge() {
         when(ninja.getUnauthorizedResult(context)).thenReturn(result);
-        when(result.addHeader(Result.WWW_AUTHENTICATE, challenge)).thenReturn(result);
-
+        when(result.addHeader(Result.WWW_AUTHENTICATE, "Basic realm=\"Ninja\"")).thenReturn(result);
     }
 
     @Test
-    public void testNullSession() {
-
+    void requestWithoutSessionIsRefused() {
+        when(ninja.getUnauthorizedResult(context)).thenReturn(result);
         when(context.getSession()).thenReturn(null);
 
-        // filter that
-        basicAuthFilter.filter(filterChain, context);
+        assertSame(result, basicAuthFilter.filter(filterChain, context));
 
         verifyNoInteractions(filterChain);
     }
 
     @Test
-    public void testUnauthenticatedSession() {
-
+    void requestWithoutCredentialsIsChallenged() {
+        expectChallenge();
         when(context.getSession()).thenReturn(sessionCookie);
         when(sessionCookie.get(SecureFilter.USERNAME)).thenReturn(null);
-        when(result.getTemplate()).thenReturn(
-                NinjaConstant.LOCATION_VIEW_FTL_HTML_UNAUTHORIZED);
 
-        // filter that
-        Result result = basicAuthFilter.filter(filterChain, context);
+        assertSame(result, basicAuthFilter.filter(filterChain, context));
 
-        assertEquals(NinjaConstant.LOCATION_VIEW_FTL_HTML_UNAUTHORIZED,
-                result.getTemplate());
         verifyNoInteractions(filterChain);
     }
 
     @Test
-    public void testWorkingSessionWhenUsernameIsThere() {
-
+    void sessionWithAUsernamePasses() {
         when(context.getSession()).thenReturn(sessionCookie);
         when(sessionCookie.get(SecureFilter.USERNAME)).thenReturn("myname");
 
-        // filter that
         basicAuthFilter.filter(filterChain, context);
 
         verify(filterChain).next(context);
     }
 
     @Test
-    public void testSessionIsNotReturingWithInvalidCredentials() {
-
+    void requestWithInvalidCredentialsIsChallenged() {
+        expectChallenge();
         when(context.getSession()).thenReturn(sessionCookie);
         when(sessionCookie.get(SecureFilter.USERNAME)).thenReturn(null);
-        when(result.getTemplate()).thenReturn(
-                NinjaConstant.LOCATION_VIEW_FTL_HTML_UNAUTHORIZED);
-        when(context.getHeader("Authorization")).thenReturn(
-                auth("test", "user"));
+        when(context.getHeader("Authorization")).thenReturn(auth("test", "user"));
 
-        // filter that
-        Result result = basicAuthFilter.filter(filterChain, context);
+        assertSame(result, basicAuthFilter.filter(filterChain, context));
 
-        assertEquals(NinjaConstant.LOCATION_VIEW_FTL_HTML_UNAUTHORIZED,
-                result.getTemplate());
         verifyNoInteractions(filterChain);
     }
 
     @Test
-    public void testSessionIsReturningWithValidCredentials() {
-
+    void requestWithValidCredentialsPasses() {
         when(context.getSession()).thenReturn(sessionCookie);
         when(sessionCookie.get(SecureFilter.USERNAME)).thenReturn(null);
-        when(context.getHeader("Authorization")).thenReturn(
-                auth("james", "bond"));
+        when(context.getHeader("Authorization")).thenReturn(auth("james", "bond"));
 
-        // filter that
         basicAuthFilter.filter(filterChain, context);
 
         verify(filterChain).next(context);
@@ -153,5 +124,4 @@ public class BasicAuthFilterTest {
                 + Base64.encodeBase64String((username + ":" + password)
                         .getBytes(UTF_8));
     }
-
 }

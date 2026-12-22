@@ -20,8 +20,7 @@ import ninja.cache.Cache;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaMode;
 import ninja.utils.NinjaPropertiesImpl;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
 
@@ -29,21 +28,15 @@ import com.google.common.base.Throwables;
 import com.google.common.collect.ImmutableMap;
 
 import static org.hamcrest.CoreMatchers.*;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
-public class BootstrapTest {
-    
-    NinjaPropertiesImpl ninjaPropertiesImpl;
-
+class BootstrapTest {
     @Test
-    public void testInitializeWithAllUserSpecifiedThingsInConfDirectory() {
-
-        ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
-        
-        Bootstrap bootstrap = new Bootstrap(ninjaPropertiesImpl, Optional.empty());
-        
-        bootstrap.boot();
+    void usesNinjaModuleAndRoutesFromTheConfPackage() {
+        Bootstrap bootstrap = boot(NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build());
 
         assertThat(
                 "Ninja Boostrap process picks up user supplied conf.Ninja definition",
@@ -54,8 +47,7 @@ public class BootstrapTest {
                 "Ninja Boostrap process picks up user supplied Guice module in conf.Module",
                 bootstrap.getInjector().getInstance(conf.Module.DummyInterfaceForTesting.class),
                 is(instanceOf(conf.Module.DummyClassForTesting.class)));
-        
-        
+
         Router router = bootstrap.getInjector().getInstance(Router.class);
         Route route = router.getRouteFor("GET", "/");
 
@@ -63,64 +55,36 @@ public class BootstrapTest {
                 "conf.Routes initialized properly. We get back the class we defined by the route.",
                 route.getControllerClass(), is(instanceOf(com.example.controllers.DummyApplication.class.getClass())));
     }
-    
+
     @Test
-    public void bootFailsOnUnknownSessionSameSite() {
-        ninjaPropertiesImpl = NinjaPropertiesImpl.builder()
+    void bootFailsOnUnknownSessionSameSite() {
+        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder()
                 .withMode(NinjaMode.test)
                 .overrideProperties(ImmutableMap.of(NinjaConstant.sessionSameSite, "Laxx"))
                 .build();
-        Bootstrap bootstrap = new Bootstrap(ninjaPropertiesImpl, Optional.empty());
+        Bootstrap bootstrap = new Bootstrap(ninjaProperties, Optional.empty());
 
-        try {
-            bootstrap.boot();
-            fail("boot() must fail on an unknown " + NinjaConstant.sessionSameSite + " value");
-        } catch (RuntimeException e) {
-            assertThat(Throwables.getStackTraceAsString(e),
-                    containsString(NinjaConstant.sessionSameSite + " must be one of Lax, Strict, None or off"));
-        }
+        RuntimeException e = assertThrows(RuntimeException.class, bootstrap::boot);
+
+        assertThat(Throwables.getStackTraceAsString(e),
+                containsString(NinjaConstant.sessionSameSite + " must be one of Lax, Strict, None or off"));
     }
 
     @Test
-    public void noUserSuppliedThingsInConfDirectory() {
-        // since we needed to supply conf.Ninja, etc. for our other tests, we'll 
-        // test a user NOT supplying these by configuring the application base package
-        // a bit of a hack, but will work to force NOT finding anything
-        
-        ninjaPropertiesImpl = Mockito.spy(ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build());
-        
-        Mockito.when(
-                ninjaPropertiesImpl.get(NinjaConstant.APPLICATION_MODULES_BASE_PACKAGE))
-                .thenReturn("com.doesnotexist");
-        
-        Bootstrap bootstrap = new Bootstrap(ninjaPropertiesImpl, Optional.empty());
-        
-        bootstrap.boot();
-
+    void routesAreNotCompiledWhenTheApplicationHasNoConfPackage() {
+        // This module has a conf package for the other tests, so point Ninja at a base package that does not exist.
+        Bootstrap bootstrap = boot(propertiesWithBasePackage("com.doesnotexist"));
         Router router = bootstrap.getInjector().getInstance(Router.class);
-        
-        try {
-            Route route = router.getRouteFor("GET", "/");
-            fail();
-        } catch (IllegalStateException e) {
-            assertThat(e.getMessage(), containsString("routes not compiled"));
-        }
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> router.getRouteFor("GET", "/"));
+
+        assertThat(e.getMessage(), containsString("routes not compiled"));
     }
-    
 
     @Test
-    public void testInitializeWithAllUserSpecifiedThingsInShiftedConfDirectory() {
-        
-        ninjaPropertiesImpl = Mockito.spy(ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build());
-        
-        Mockito.when(
-                ninjaPropertiesImpl.get(NinjaConstant.APPLICATION_MODULES_BASE_PACKAGE))
-                .thenReturn("com.example");
-        
-        Bootstrap bootstrap = new Bootstrap(ninjaPropertiesImpl, Optional.empty());
-        
-        bootstrap.boot();
-        
+    void usesNinjaModuleAndRoutesFromTheConfiguredBasePackage() {
+        Bootstrap bootstrap = boot(propertiesWithBasePackage("com.example"));
+
         assertThat(
                 "Ninja Boostrap process picks up user supplied conf.Ninja definition",
                 bootstrap.getInjector().getInstance(ninja.Ninja.class),
@@ -130,8 +94,7 @@ public class BootstrapTest {
                 "Ninja Boostrap process picks up user supplied Guice module in conf.Module",
                 bootstrap.getInjector().getInstance(com.example.conf.Module.DummyInterfaceForTesting.class),
                 is(instanceOf(com.example.conf.Module.DummyClassForTesting.class)));
-        
-        
+
         Router router = bootstrap.getInjector().getInstance(Router.class);
         Route route = router.getRouteFor("GET", "/");
 
@@ -139,24 +102,25 @@ public class BootstrapTest {
                 "conf.Routes initialized properly. We get back the class we defined by the route.",
                 route.getControllerClass(), is(instanceOf(com.example.controllers.DummyApplication.class.getClass())));
     }
-    
-    @Test
-    public void frameworkModuleSkipsNinjaClassicModule() {
-        ninjaPropertiesImpl = Mockito.spy(ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build());
-        
-        Mockito.when(
-                ninjaPropertiesImpl.get(NinjaConstant.APPLICATION_MODULES_BASE_PACKAGE))
-                .thenReturn("com.example.frameworkmodule");
-        
-        Bootstrap bootstrap = new Bootstrap(ninjaPropertiesImpl, Optional.empty());
-        
-        bootstrap.boot();
 
-        try {
-            Cache cache = bootstrap.getInjector().getInstance(Cache.class);
-            fail("cache should not have been found");
-        } catch (Exception e) {
-            assertThat(e.getMessage(), containsString("No implementation for Cache was bound"));
-        }
+    @Test
+    void frameworkModuleSkipsNinjaClassicModule() {
+        Bootstrap bootstrap = boot(propertiesWithBasePackage("com.example.frameworkmodule"));
+
+        Exception e = assertThrows(Exception.class, () -> bootstrap.getInjector().getInstance(Cache.class));
+
+        assertThat(e.getMessage(), containsString("No implementation for Cache was bound"));
+    }
+
+    private static Bootstrap boot(NinjaPropertiesImpl ninjaProperties) {
+        Bootstrap bootstrap = new Bootstrap(ninjaProperties, Optional.empty());
+        bootstrap.boot();
+        return bootstrap;
+    }
+
+    private static NinjaPropertiesImpl propertiesWithBasePackage(String basePackage) {
+        NinjaPropertiesImpl ninjaProperties = spy(NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build());
+        when(ninjaProperties.get(NinjaConstant.APPLICATION_MODULES_BASE_PACKAGE)).thenReturn(basePackage);
+        return ninjaProperties;
     }
 }

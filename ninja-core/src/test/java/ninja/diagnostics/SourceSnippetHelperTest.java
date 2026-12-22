@@ -16,86 +16,49 @@
 
 package ninja.diagnostics;
 
-import java.net.URI;
+import java.io.IOException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import org.junit.Assert;
-import org.junit.Test;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  *
  * @author joelauer
  */
-public class SourceSnippetHelperTest {
-    
-    Path baseDir = Paths.get("src", "test", "java");
-    Path testSourceDir = Paths.get("ninja", "diagnostics");
-    Path relativeSourcePath = testSourceDir.resolve("TestSource.txt");
-    Path relativeUTF8SourcePath = testSourceDir.resolve("TestSourceUTF8.txt");
-    
-    @Test
-    public void readFromRelativeFilePath() throws Exception {
-    
-        SourceSnippet snippet;
-        
-        snippet = SourceSnippetHelper.readFromRelativeFilePath(
-                baseDir.toFile(), relativeSourcePath.toString(), 1, 10);
-        
-        URI expectedSourceLocation = baseDir.resolve(relativeSourcePath).toUri();
-        Assert.assertEquals(expectedSourceLocation, snippet.getSourceLocation());
-        Assert.assertEquals(3, snippet.getLines().size());
-        Assert.assertEquals("first line", snippet.getLines().get(0));
-        Assert.assertEquals("second line", snippet.getLines().get(1));
-        Assert.assertEquals("third line", snippet.getLines().get(2));
-        Assert.assertEquals(1, snippet.getLineNumberFrom());
-        Assert.assertEquals(3, snippet.getLineNumberTo());
-        
-        
-        snippet = SourceSnippetHelper.readFromRelativeFilePath(
-                baseDir.toFile(), relativeSourcePath.toString(), 1, 1);
-        
-        Assert.assertEquals(expectedSourceLocation, snippet.getSourceLocation());
-        Assert.assertEquals(1, snippet.getLines().size());
-        Assert.assertEquals("first line", snippet.getLines().get(0));
-        Assert.assertEquals(1, snippet.getLineNumberFrom());
-        Assert.assertEquals(1, snippet.getLineNumberTo());
-        
-        
-        // graceful w/ bad from/to requested?
-        snippet = SourceSnippetHelper.readFromRelativeFilePath(
-                baseDir.toFile(), relativeSourcePath.toString(), -1, 1);
-        
-        Assert.assertEquals(expectedSourceLocation, snippet.getSourceLocation());
-        Assert.assertEquals(3, snippet.getLines().size());
-        Assert.assertEquals("first line", snippet.getLines().get(0));
-        Assert.assertEquals("second line", snippet.getLines().get(1));
-        Assert.assertEquals("third line", snippet.getLines().get(2));
-        Assert.assertEquals(1, snippet.getLineNumberFrom());
-        Assert.assertEquals(3, snippet.getLineNumberTo());
-        
-        
-        // graceful w/ bad from/to requested?
-        snippet = SourceSnippetHelper.readFromRelativeFilePath(
-                baseDir.toFile(), relativeSourcePath.toString(), -10, -2);
-        
-        Assert.assertEquals(expectedSourceLocation, snippet.getSourceLocation());
-        Assert.assertEquals(3, snippet.getLines().size());
-        Assert.assertEquals("first line", snippet.getLines().get(0));
-        Assert.assertEquals("second line", snippet.getLines().get(1));
-        Assert.assertEquals("third line", snippet.getLines().get(2));
-        Assert.assertEquals(1, snippet.getLineNumberFrom());
-        Assert.assertEquals(3, snippet.getLineNumberTo());
-        
+class SourceSnippetHelperTest {
+    private static final Path BASE_DIR = Path.of("src", "test", "java");
+    private static final Path SOURCE = Path.of("ninja", "diagnostics", "TestSource.txt");
+    private static final Path UTF8_SOURCE = Path.of("ninja", "diagnostics", "TestSourceUTF8.txt");
+
+    @ParameterizedTest(name = "{0} to {1}")
+    @CsvSource({"1, 10", "-1, 1", "-10, -2"})
+    void readsTheWholeFileWhenTheRangeDoesNotFit(int from, int to) throws IOException {
+        SourceSnippet snippet = SourceSnippetHelper.readFromRelativeFilePath(BASE_DIR.toFile(), SOURCE.toString(), from, to);
+
+        assertEquals(BASE_DIR.resolve(SOURCE).toUri(), snippet.getSourceLocation());
+        assertEquals(List.of("first line", "second line", "third line"), snippet.getLines());
+        assertEquals(1, snippet.getLineNumberFrom());
+        assertEquals(3, snippet.getLineNumberTo());
     }
 
     @Test
-    public void readFromUTF8File() throws Exception {
+    void readsTheAskedLines() throws IOException {
+        SourceSnippet snippet = SourceSnippetHelper.readFromRelativeFilePath(BASE_DIR.toFile(), SOURCE.toString(), 1, 1);
 
-        SourceSnippet snippet = SourceSnippetHelper.readFromRelativeFilePath(
-            baseDir.toFile(), relativeUTF8SourcePath.toString(), 1, 1);
-
-        Assert.assertEquals("utf8=✓", snippet.getLines().get(0));
-
+        assertEquals(BASE_DIR.resolve(SOURCE).toUri(), snippet.getSourceLocation());
+        assertEquals(List.of("first line"), snippet.getLines());
+        assertEquals(1, snippet.getLineNumberFrom());
+        assertEquals(1, snippet.getLineNumberTo());
     }
-    
+
+    @Test
+    void readsUtf8() throws IOException {
+        SourceSnippet snippet = SourceSnippetHelper.readFromRelativeFilePath(BASE_DIR.toFile(), UTF8_SOURCE.toString(), 1, 1);
+
+        assertEquals("utf8=✓", snippet.getLines().get(0));
+    }
 }

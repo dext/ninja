@@ -16,52 +16,31 @@
 
 package ninja.postoffice.common;
 
-import static org.junit.Assert.assertTrue;
 import ninja.postoffice.Mail;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.hasItems;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-public class MailImplUnitTest {
-
+class MailImplUnitTest {
     @Test
-    public void testThatMailImplWorksAsExpected() {
-
-        // /////////////////////////////////////////////////////////////////////
-        // Setup a simple mail with full content:
-        // /////////////////////////////////////////////////////////////////////
+    void keepsEverythingThatWasSet() {
         Mail mail = MailImplTestHelper.getMailImplWithDemoContent();
-
-        // /////////////////////////////////////////////////////////////////////
-        // Test that content has been set correctly
-        // /////////////////////////////////////////////////////////////////////
-        MailImpl mailImpl = (MailImpl) mail;
-
-        assertTrue(mailImpl.getSubject().equals("subject"));
-
-        assertTrue(mailImpl.getFrom().contains("from1@domain"));
-
-        assertTrue(mailImpl.getReplyTo().contains("replyTo1@domain"));
-        assertTrue(mailImpl.getReplyTo().contains("replyTo2@domain"));
-
         mail.setCharset("utf-8");
-        assertTrue(mailImpl.getCharset().contains("utf-8"));
 
-        assertTrue(mailImpl.getHeaders().get("header1").equals("value1"));
-        assertTrue(mailImpl.getHeaders().get("header2").equals("value2"));
-
-        assertTrue(mailImpl.getTos().contains("to1@domain"));
-        assertTrue(mailImpl.getTos().contains("to2@domain"));
-
-        assertTrue(mailImpl.getCcs().contains("cc1@domain"));
-        assertTrue(mailImpl.getCcs().contains("cc2@domain"));
-
-        assertTrue(mailImpl.getBccs().contains("bcc1@domain"));
-        assertTrue(mailImpl.getBccs().contains("bcc2@domain"));
-
-
-        assertTrue(mailImpl.getBodyText().equals("bodyText"));
-        assertTrue(mailImpl.getBodyHtml().equals("bodyHtml"));
-
+        assertAll(
+                () -> assertEquals("subject", mail.getSubject()),
+                () -> assertEquals("from1@domain", mail.getFrom()),
+                () -> assertThat(mail.getReplyTo(), hasItems("replyTo1@domain", "replyTo2@domain")),
+                () -> assertEquals("utf-8", mail.getCharset()),
+                () -> assertEquals("value1", mail.getHeaders().get("header1")),
+                () -> assertEquals("value2", mail.getHeaders().get("header2")),
+                () -> assertThat(mail.getTos(), hasItems("to1@domain", "to2@domain")),
+                () -> assertThat(mail.getCcs(), hasItems("cc1@domain", "cc2@domain")),
+                () -> assertThat(mail.getBccs(), hasItems("bcc1@domain", "bcc2@domain")),
+                () -> assertEquals("bodyText", mail.getBodyText()),
+                () -> assertEquals("bodyHtml", mail.getBodyHtml()));
     }
-
 }

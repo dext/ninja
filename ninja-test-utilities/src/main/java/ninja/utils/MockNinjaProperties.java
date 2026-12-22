@@ -16,8 +16,6 @@
 
 package ninja.utils;
 
-import static org.junit.Assert.assertTrue;
-
 import java.util.Properties;
 
 import org.apache.commons.configuration.Configuration;
@@ -39,7 +37,7 @@ public class MockNinjaProperties implements NinjaProperties {
      * value for the key name in the previous argument.
      *
      * @param args The key value pairs.
-     * @throws AssertionError If an odd number of arguments is supplied.
+     * @throws IllegalArgumentException If an odd number of arguments is supplied.
      */
     public static MockNinjaProperties create(String... args) {
         return createWithMode(NinjaConstant.MODE_TEST, null, args);
@@ -53,11 +51,12 @@ public class MockNinjaProperties implements NinjaProperties {
      *
      * @param mode The mode
      * @param args The key value pairs.
-     * @throws AssertionError If an odd number of arguments is supplied.
+     * @throws IllegalArgumentException If an odd number of arguments is supplied.
      */
     public static MockNinjaProperties createWithMode(String mode, String contextPath, String... args) {
-        assertTrue("You must supply an even number of arguments to form key value pairs",
-                args.length % 2 == 0);
+        if (args.length % 2 != 0) {
+            throw new IllegalArgumentException("You must supply an even number of arguments to form key value pairs");
+        }
         PropertiesConfiguration props = new PropertiesConfiguration();
         props.setDelimiterParsingDisabled(true);
         for (int i = 0; i < args.length; i+= 2) {

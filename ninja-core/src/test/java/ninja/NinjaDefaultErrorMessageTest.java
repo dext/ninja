@@ -16,14 +16,6 @@
 
 package ninja;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.hamcrest.CoreMatchers.nullValue;
-import static org.junit.Assert.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ninja.exceptions.BadRequestException;
@@ -35,16 +27,24 @@ import ninja.utils.Message;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
 import ninja.utils.ResultHandler;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+
+import static org.hamcrest.CoreMatchers.equalTo;
+import static org.hamcrest.CoreMatchers.nullValue;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Checks what text from an exception ends up in the {@link Message} that
  * {@link NinjaDefault} renders as the HTML, JSON or XML error body. Uses the real
  * {@link MessagesImpl}, because the formatting of exception text happens there.
  */
-public class NinjaDefaultErrorMessageTest {
+class NinjaDefaultErrorMessageTest {
     private static final String INTERNAL_DETAIL =
             "Connection to db.internal.example:5432 refused for user app_rw";
     private static final String INTERNAL_SERVER_ERROR_TEXT = "Oops. That's an internal server error and all we know.";
@@ -55,8 +55,8 @@ public class NinjaDefaultErrorMessageTest {
     private ResultHandler resultHandler;
     private NinjaDefault ninjaDefault;
 
-    @Before
-    public void before() {
+    @BeforeEach
+    void before() {
         ninjaProperties = mock(NinjaProperties.class);
         context = mock(Context.Impl.class);
         route = mock(Route.class);
@@ -74,7 +74,7 @@ public class NinjaDefaultErrorMessageTest {
     }
 
     @Test
-    public void prodInternalServerErrorJsonDoesNotContainExceptionMessage() throws Exception {
+    void prodInternalServerErrorJsonDoesNotContainExceptionMessage() throws Exception {
         when(ninjaProperties.isProd()).thenReturn(true);
 
         Result result = ninjaDefault.getInternalServerErrorResult(
@@ -88,7 +88,7 @@ public class NinjaDefaultErrorMessageTest {
     }
 
     @Test
-    public void prodInternalServerErrorHidesExceptionMessageEvenWhenClientErrorMessagesAreShown() {
+    void prodInternalServerErrorHidesExceptionMessageEvenWhenClientErrorMessagesAreShown() {
         when(ninjaProperties.isProd()).thenReturn(true);
         when(ninjaProperties.getBooleanWithDefault(NinjaConstant.NINJA_ERRORS_SHOW_CLIENT_ERROR_MESSAGES, false))
                 .thenReturn(true);
@@ -100,7 +100,7 @@ public class NinjaDefaultErrorMessageTest {
     }
 
     @Test
-    public void prodClientErrorsDoNotContainExceptionMessageByDefault() {
+    void prodClientErrorsDoNotContainExceptionMessageByDefault() {
         when(ninjaProperties.isProd()).thenReturn(true);
 
         Result badRequest = ninjaDefault.getBadRequestResult(context, new BadRequestException(INTERNAL_DETAIL));
@@ -113,7 +113,7 @@ public class NinjaDefaultErrorMessageTest {
     }
 
     @Test
-    public void prodClientErrorsContainExceptionMessageWhenEnabled() {
+    void prodClientErrorsContainExceptionMessageWhenEnabled() {
         when(ninjaProperties.isProd()).thenReturn(true);
         when(ninjaProperties.getBooleanWithDefault(NinjaConstant.NINJA_ERRORS_SHOW_CLIENT_ERROR_MESSAGES, false))
                 .thenReturn(true);
@@ -128,7 +128,7 @@ public class NinjaDefaultErrorMessageTest {
     }
 
     @Test
-    public void exceptionMessageWithBracesAndQuotesIsShownVerbatimOutsideProd() {
+    void exceptionMessageWithBracesAndQuotesIsShownVerbatimOutsideProd() {
         String text = "Unexpected token {name} in 'payload' at {0";
 
         Result result = ninjaDefault.getInternalServerErrorResult(context, new RuntimeException(text), null);
@@ -137,7 +137,7 @@ public class NinjaDefaultErrorMessageTest {
     }
 
     @Test
-    public void exceptionMessageWithBracesStillProducesTheErrorResult() {
+    void exceptionMessageWithBracesStillProducesTheErrorResult() {
         Router router = mock(Router.class);
         when(router.getRouteFor("GET", "/path")).thenReturn(route);
         ninjaDefault.router = router;
@@ -154,14 +154,14 @@ public class NinjaDefaultErrorMessageTest {
     }
 
     @Test
-    public void exceptionMessageThatIsAnI18nKeyIsTranslatedOutsideProd() {
+    void exceptionMessageThatIsAnI18nKeyIsTranslatedOutsideProd() {
         Result result = ninjaDefault.getBadRequestResult(context, new BadRequestException("language"));
 
         assertThat(message(result).error, equalTo("defaultlanguage"));
     }
 
     @Test
-    public void exceptionWithoutMessageGivesNoErrorText() {
+    void exceptionWithoutMessageGivesNoErrorText() {
         Result result = ninjaDefault.getInternalServerErrorResult(context, new NullPointerException(), null);
 
         assertThat(message(result).error, nullValue());
@@ -170,5 +170,4 @@ public class NinjaDefaultErrorMessageTest {
     private static Message message(Result result) {
         return (Message) result.getRenderable();
     }
-
 }

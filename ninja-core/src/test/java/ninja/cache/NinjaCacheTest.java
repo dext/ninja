@@ -16,264 +16,192 @@
 
 package ninja.cache;
 
-import ninja.utils.TimeUtil;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import java.util.function.BiConsumer;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Named;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Named.named;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@RunWith(MockitoJUnitRunner.class)
-public class NinjaCacheTest{
-    
+@ExtendWith(MockitoExtension.class)
+class NinjaCacheTest {
+    private static final String KEY = "key";
+    private static final String VALUE = "value";
+    private static final String EXPIRATION = "10s";
+    private static final int EXPIRATION_IN_SECONDS = 10;
+
     @Mock
     Cache cache;
-    
+
     @InjectMocks
     NinjaCache ninjaCache;
-    
+
     @Test
-    public void testAdd() {
-        String key = "key";
-        String value = "value";
-        String expiration = "10s";
-        
-        ninjaCache.add(key, value, expiration);  
-        
-        verify(cache).add(key, value, TimeUtil.parseDuration(expiration));
+    void add() {
+        ninjaCache.add(KEY, VALUE, EXPIRATION);
+
+        verify(cache).add(KEY, VALUE, EXPIRATION_IN_SECONDS);
     }
-    
-    @Test(expected = CacheException.class)
-    public void testAddChecksSerializable() {
-        Object notSerializable = new Object();
-        ninjaCache.add(null, notSerializable, null);  
+
+    @ParameterizedTest
+    @MethodSource
+    void rejectsAValueThatIsNotSerializable(BiConsumer<NinjaCache, Object> store) {
+        assertThrows(CacheException.class, () -> store.accept(ninjaCache, new Object()));
     }
-    
+
+    static Stream<Named<BiConsumer<NinjaCache, Object>>> rejectsAValueThatIsNotSerializable() {
+        return Stream.of(
+                named("add", (cache, value) -> cache.add(null, value)),
+                named("add with expiration", (cache, value) -> cache.add(null, value, null)),
+                named("safeAdd", (cache, value) -> cache.safeAdd(null, value, null)),
+                named("set", (cache, value) -> cache.set(null, value)),
+                named("set with expiration", (cache, value) -> cache.set(null, value, null)),
+                named("safeSet", (cache, value) -> cache.safeSet(null, value, null)),
+                named("replace", (cache, value) -> cache.replace(null, value)),
+                named("replace with expiration", (cache, value) -> cache.replace(null, value, null)),
+                named("safeReplace", (cache, value) -> cache.safeReplace(null, value, null)));
+    }
+
     @Test
-    public void testSafeAdd() {
-        String key = "key";
-        String value = "value";
-        String expiration = "10s";
-        
-        ninjaCache.safeAdd(key, value, expiration);  
-        
-        verify(cache).safeAdd(key, value, TimeUtil.parseDuration(expiration));
+    void safeAdd() {
+        ninjaCache.safeAdd(KEY, VALUE, EXPIRATION);
+
+        verify(cache).safeAdd(KEY, VALUE, EXPIRATION_IN_SECONDS);
     }
-    
-    @Test(expected = CacheException.class)
-    public void testSafeAddChecksSerializable() {
-        Object notSerializable = new Object();
-        ninjaCache.safeAdd(null, notSerializable, null);  
-    }
-    
+
     @Test
-    public void testAddKeyValue() {
-        String key = "key";
-        String value = "value";
-        
-        ninjaCache.add(key, value);  
-        
-        verify(cache).add(key, value, Integer.MAX_VALUE);
+    void addKeyValue() {
+        ninjaCache.add(KEY, VALUE);
+
+        verify(cache).add(KEY, VALUE, Integer.MAX_VALUE);
     }
-    
-    @Test(expected = CacheException.class)
-    public void testAddKeyValueChecksSerializable() {
-        Object notSerializable = new Object();
-        ninjaCache.add(null, notSerializable);  
-    }
-    
+
     @Test
-    public void testSetKeyValueExpiration() {
-        String key = "key";
-        String value = "value";
-        String expiration = "10s";
-        
-        ninjaCache.set(key, value, expiration);  
-        
-        verify(cache).set(key, value, TimeUtil.parseDuration(expiration));
+    void setKeyValueExpiration() {
+        ninjaCache.set(KEY, VALUE, EXPIRATION);
+
+        verify(cache).set(KEY, VALUE, EXPIRATION_IN_SECONDS);
     }
-    
-    @Test(expected = CacheException.class)
-    public void testSetKeyValueExpirationChecksSerializable() {
-        Object notSerializable = new Object();
-        ninjaCache.set(null, notSerializable, null);  
-    }
-    
+
     @Test
-    public void testSafeSetKeyValue() {
-        String key = "key";
-        String value = "value";
-        String expiration = "10s";
-        
-        ninjaCache.safeSet(key, value, expiration);  
-        
-        verify(cache).safeSet(key, value, TimeUtil.parseDuration(expiration));
+    void safeSetKeyValue() {
+        ninjaCache.safeSet(KEY, VALUE, EXPIRATION);
+
+        verify(cache).safeSet(KEY, VALUE, EXPIRATION_IN_SECONDS);
     }
-    
-    @Test(expected = CacheException.class)
-    public void testSafeSetChecksSerializable() {
-        Object notSerializable = new Object();
-        ninjaCache.safeSet(null, notSerializable, null);  
-    }
-    
+
     @Test
-    public void testSetKeyValue() {
-        String key = "key";
-        String value = "value";
-        
-        ninjaCache.set(key, value);  
-        
-        verify(cache).set(key, value, Integer.MAX_VALUE);
+    void setKeyValue() {
+        ninjaCache.set(KEY, VALUE);
+
+        verify(cache).set(KEY, VALUE, Integer.MAX_VALUE);
     }
-    
-    @Test(expected = CacheException.class)
-    public void testSetKeyValueChecksSerializable() {
-        Object notSerializable = new Object();
-        ninjaCache.set(null, notSerializable);  
-    }
-    
+
     @Test
-    public void testReplaceKeyValueExpiration() {
-        String key = "key";
-        String value = "value";
-        String expiration = "10s";
-        
-        ninjaCache.replace(key, value, expiration);  
-        
-        verify(cache).replace(key, value, TimeUtil.parseDuration(expiration));
+    void replaceKeyValueExpiration() {
+        ninjaCache.replace(KEY, VALUE, EXPIRATION);
+
+        verify(cache).replace(KEY, VALUE, EXPIRATION_IN_SECONDS);
     }
-    
-    @Test(expected = CacheException.class)
-    public void testReplaceKeyValueExpirationChecksSerializable() {
-        Object notSerializable = new Object();
-        ninjaCache.replace(null, notSerializable);  
-    }
-    
+
     @Test
-    public void testSafeReplaceKeyValueExpiration() {
-        String key = "key";
-        String value = "value";
-        String expiration = "10s";
-        
-        ninjaCache.safeReplace(key, value, expiration);  
-        
-        verify(cache).safeReplace(key, value, TimeUtil.parseDuration(expiration));
+    void safeReplaceKeyValueExpiration() {
+        ninjaCache.safeReplace(KEY, VALUE, EXPIRATION);
+
+        verify(cache).safeReplace(KEY, VALUE, EXPIRATION_IN_SECONDS);
     }
-    
-    @Test(expected = CacheException.class)
-    public void testSafeReplaceKeyValueExpirationChecksSerializable() {
-        Object notSerializable = new Object();
-        ninjaCache.safeReplace(null, notSerializable, null);  
-    }
-    
+
     @Test
-    public void testReplaceKeyValue() {
-        String key = "key";
-        String value = "value";
-        
-        ninjaCache.replace(key, value);  
-        
-        verify(cache).replace(key, value, Integer.MAX_VALUE);
+    void replaceKeyValue() {
+        ninjaCache.replace(KEY, VALUE);
+
+        verify(cache).replace(KEY, VALUE, Integer.MAX_VALUE);
     }
-    
-    @Test(expected = CacheException.class)
-    public void testReplaceKeyValueChecksSerializable() {
-        Object notSerializable = new Object();
-        ninjaCache.replace(null, notSerializable);  
-    }
-    
+
     @Test
-    public void testInrKeyBy() {
-        String key = "key";
+    void incrKeyBy() {
         int by = 99;
-        
-        ninjaCache.incr(key, by);  
-        
-        verify(cache).incr(key, by);
+
+        ninjaCache.incr(KEY, by);
+
+        verify(cache).incr(KEY, by);
     }
-    
+
     @Test
-    public void testIncr() {
-        String key = "key";
-        
-        ninjaCache.incr(key);  
-        
-        verify(cache).incr(key, 1);
+    void incr() {
+        ninjaCache.incr(KEY);
+
+        verify(cache).incr(KEY, 1);
     }
-    
+
     @Test
-    public void testDecrKeyBy() {
-        String key = "key";
+    void decrKeyBy() {
         int by = 99;
-        
-        ninjaCache.decr(key, by);  
-        
-        verify(cache).decr(key, by);
+
+        ninjaCache.decr(KEY, by);
+
+        verify(cache).decr(KEY, by);
     }
-    
+
     @Test
-    public void testDecr() {
-        String key = "key";
-        
-        ninjaCache.decr(key);  
-        
-        verify(cache).decr(key, 1);
+    void decr() {
+        ninjaCache.decr(KEY);
+
+        verify(cache).decr(KEY, 1);
     }
-    
+
     @Test
-    public void testGet() {
-        String key = "key";
-        
-        ninjaCache.get(key);
-        
-        verify(cache).get(key);
+    void get() {
+        ninjaCache.get(KEY);
+
+        verify(cache).get(KEY);
     }
-    
+
     @Test
-    public void testGetArray() {
-        String [] keys = {"key1", "key2", "key3"};
-        
+    void getArray() {
+        String[] keys = {"key1", "key2", "key3"};
+
         ninjaCache.get(keys);
-        
+
         verify(cache).get(keys);
     }
-    
+
     @Test
-    public void testDelete() {
-        String key = "key";
-        
-        ninjaCache.delete(key);
-        
-        verify(cache).delete(key);
+    void delete() {
+        ninjaCache.delete(KEY);
+
+        verify(cache).delete(KEY);
     }
-    
+
     @Test
-    public void testSafeDelete() {
-        String key = "key";
-        
-        ninjaCache.safeDelete(key);
-        
-        verify(cache).safeDelete(key);
+    void safeDelete() {
+        ninjaCache.safeDelete(KEY);
+
+        verify(cache).safeDelete(KEY);
     }
-    
+
     @Test
-    public void testClear() {
+    void clear() {
         ninjaCache.clear();
         verify(cache).clear();
     }
-    
+
     @Test
-    public void testGetKeyClass() {
-        String key = "key";
-        when(cache.get(key)).thenReturn("a string");
-        
-        String result = ninjaCache.get(key, String.class);
+    void getKeyClass() {
+        when(cache.get(KEY)).thenReturn("a string");
+
+        String result = ninjaCache.get(KEY, String.class);
         assertThat(result, equalTo("a string"));
     }
-
 }

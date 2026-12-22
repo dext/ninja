@@ -16,31 +16,25 @@
 
 package ninja.metrics;
 
-import ninja.utils.NinjaProperties;
-
-import org.junit.Before;
-import org.junit.Test;
-import org.mockito.Mock;
-
 import com.codahale.metrics.MetricRegistry;
+import ninja.utils.NinjaProperties;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-public class MetricsServiceImplTest {
-    
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+
+@ExtendWith(MockitoExtension.class)
+class MetricsServiceImplTest {
     @Mock
     private NinjaProperties ninjaProperties;
 
-    private MetricsServiceImpl metricsServiceImpl;
-    
     @Mock
     private MetricRegistry metricRegistry;
 
-    @Before
-    public final void before() {
-        metricsServiceImpl = new MetricsServiceImpl(metricRegistry, ninjaProperties);
-    }
-    
     @Test
-    public void testSomeMethod() {
+    void canBeCreated() {
+        assertDoesNotThrow(() -> new MetricsServiceImpl(metricRegistry, ninjaProperties));
     }
-    
 }

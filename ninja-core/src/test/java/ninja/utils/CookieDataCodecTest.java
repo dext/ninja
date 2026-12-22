@@ -16,172 +16,104 @@
 
 package ninja.utils;
 
-import static ninja.utils.CookieDataCodec.decode;
-import static ninja.utils.CookieDataCodec.encode;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Named;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import org.junit.Test;
+import static ninja.utils.CookieDataCodec.decode;
+import static ninja.utils.CookieDataCodec.encode;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Named.named;
 
 /**
  * CookieDataCodec and CookieDataCodecTest are imported from Play Framework.
- * 
+ *
  * Enables us to use the same sessions as Play Framework if
  * the secret is the same.
- * 
+ *
  * Also really important because we want to make sure that our client
  * side session mechanism is widely used and stable.
- * We don't want to reinvent 
+ * We don't want to reinvent
  * the wheel of securely encoding / decoding and signing cookie data.
- * 
+ *
  * All praise goes to Play Framework and their awesome work.
- * 
+ *
  */
-public class CookieDataCodecTest {
-
-    @Test
-    public void flash_cookies_should_bake_in_a_header_and_value() throws UnsupportedEncodingException {
-        final Map<String, String> inMap = new HashMap<String, String>(1);
-        inMap.put("a", "b");
-        final String data = encode(inMap);
-        final Map<String, String> outMap = new HashMap<String, String>(1);
-        decode(outMap, data);
-        assertEquals(1, outMap.size());
-        assertEquals("b", outMap.get("a"));
+class CookieDataCodecTest {
+    @ParameterizedTest
+    @MethodSource
+    void decodesWhatItEncoded(Map<String, String> data) throws UnsupportedEncodingException {
+        assertEquals(data, decoded(encode(data)));
     }
 
-    @Test
-    public void bake_in_multiple_headers_and_values() throws UnsupportedEncodingException {
-        final Map<String, String> inMap = new HashMap<String, String>(2);
-        inMap.put("a", "b");
-        inMap.put("c", "d");
-        final String data = encode(inMap);
-        final Map<String, String> outMap = new HashMap<String, String>(1);
-        decode(outMap, data);
-        assertEquals(outMap.size(), 2);
-        assertEquals("b", outMap.get("a"));
-        assertEquals("d", outMap.get("c"));
+    static Stream<Named<Map<String, String>>> decodesWhatItEncoded() {
+        return Stream.of(
+                named("one key", Map.of("a", "b")),
+                named("two keys", Map.of("a", "b", "c", "d")),
+                named("empty value", Map.of("a", "")),
+                named("null character", Map.of("a", "\u0000")),
+                named("empty map", Map.of()),
+                named("value that looks like another key", Map.of("a", "b&c=d")));
     }
 
-    @Test
-    public void bake_in_a_header_an_empty_value() throws UnsupportedEncodingException {
-        final Map<String, String> inMap = new HashMap<String, String>(1);
-        inMap.put("a", "");
-        final String data = encode(inMap);
-        final Map<String, String> outMap = new HashMap<String, String>(1);
-        decode(outMap, data);
-        assertEquals(1, outMap.size());
-        assertEquals("", outMap.get("a"));
+    @ParameterizedTest(name = "character {0}")
+    @MethodSource("controlCharacters")
+    void encodesControlCharacters(int character) throws UnsupportedEncodingException {
+        String value = Arrays.toString(Character.toChars(character));
+
+        String data = encode(Map.of("a", value));
+
+        assertFalse(data.contains(value));
+        assertEquals(Map.of("a", value), decoded(data));
     }
 
-    @Test
-    public void bake_in_a_header_a_Unicode_value() throws UnsupportedEncodingException {
-        final Map<String, String> inMap = new HashMap<String, String>(1);
-        inMap.put("a", "\u0000");
-        final String data = encode(inMap);
-        final Map<String, String> outMap = new HashMap<String, String>(1);
-        decode(outMap, data);
-        assertEquals(1, outMap.size(), 1);
-        assertEquals("\u0000", outMap.get("a"));
+    static IntStream controlCharacters() {
+        return IntStream.range(0, 32);
     }
 
-    @Test
-    public void bake_in_an_empty_map() throws UnsupportedEncodingException {
-        final Map<String, String> inMap = new HashMap<String, String>(0);
-        final String data = encode(inMap);
-        final Map<String, String> outMap = new HashMap<String, String>(1);
-        decode(outMap, data);
-        assertEquals(0, outMap.size());
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {" ", "\"", ",", ";", "\\"})
+    void encodesCharactersThatAreSpecialInCookies(String special) throws UnsupportedEncodingException {
+        Map<String, String> allSpecials = Map.of("a", " \",;\\");
+
+        String data = encode(allSpecials);
+
+        assertFalse(data.contains(special));
+        assertEquals(allSpecials, decoded(data));
     }
 
-    @Test
-    public void encode_values_such_that_no_extra_keys_can_be_created() throws UnsupportedEncodingException {
-        final Map<String, String> inMap = new HashMap<String, String>(1);
-        inMap.put("a", "b&c=d");
-        final String data = encode(inMap);
-        final Map<String, String> outMap = new HashMap<String, String>(1);
-        decode(outMap, data);
-        assertEquals(1, outMap.size());
-        assertEquals("b&c=d", outMap.get("a"));
+    @ParameterizedTest
+    @MethodSource
+    void ignoresDataItCannotDecode(String data) throws UnsupportedEncodingException {
+        assertEquals(Map.of(), decoded(data));
     }
 
-    @Test
-    public void specifically_exclude_control_chars() throws UnsupportedEncodingException {
-        for (int i = 0; i < 32; ++i) {
-            final Map<String, String> inMap = new HashMap<String, String>(1);
-            final String s = Arrays.toString(Character.toChars(i));
-            inMap.put("a", s);
-            final String data = encode(inMap);
-            assertFalse(data.contains(s));
-            final Map<String, String> outMap = new HashMap<String, String>(1);
-            decode(outMap, data);
-            assertEquals(1, outMap.size());
-            assertEquals(s, outMap.get("a"));
-        }
+    static Stream<Named<String>> ignoresDataItCannotDecode() {
+        return Stream.of(
+                named("previously supported format", oldEncoder(Map.of("a", "b", "c", "d"))),
+                named("previously supported format with the new delimiters", oldEncoder(Map.of("a", "b&="))),
+                named("gibberish", "asfjdlkasjdflk"));
     }
 
-    @Test
-    public void specifically_exclude_special_cookie_chars() throws UnsupportedEncodingException {
-        final Map<String, String> inMap = new HashMap<String, String>(1);
-        inMap.put("a", " \",;\\");
-        final String data = encode(inMap);
-        assertFalse(data.contains(" "));
-        assertFalse(data.contains("\""));
-        assertFalse(data.contains(","));
-        assertFalse(data.contains(";"));
-        assertFalse(data.contains("\\"));
-        final Map<String, String> outMap = new HashMap<String, String>(1);
-        decode(outMap, data);
-        assertEquals(1, outMap.size());
-        assertEquals( " \",;\\", outMap.get("a"));
+    private static Map<String, String> decoded(String data) throws UnsupportedEncodingException {
+        Map<String, String> decoded = new HashMap<>();
+        decode(decoded, data);
+        return decoded;
     }
 
-    private String oldEncoder(final Map<String, String> out) throws UnsupportedEncodingException {
+    private static String oldEncoder(Map<String, String> values) {
         StringBuilder flash = new StringBuilder();
-        for (String key : out.keySet()) {
-            if (out.get(key) == null) continue;
-            flash.append("\u0000");
-            flash.append(key);
-            flash.append(":");
-            flash.append(out.get(key));
-            flash.append("\u0000");
-        }
-        return URLEncoder.encode(flash.toString(), "utf-8");
-
-    }
-
-    @Test
-    public void decode_values_of_the_previously_supported_format() throws UnsupportedEncodingException {
-        final Map<String, String> inMap = new HashMap<String, String>(2);
-        inMap.put("a", "b");
-        inMap.put("c", "d");
-        final String data = oldEncoder(inMap);
-        final Map<String, String> outMap = new HashMap<String, String>(0);
-        decode(outMap, data);
-        assertEquals(0, outMap.size());
-    }
-
-    @Test
-    public void decode_values_of_the_previously_supported_format_with_the_new_delimiters_in_them() throws UnsupportedEncodingException {
-        final Map<String, String> inMap = new HashMap<String, String>(1);
-        inMap.put("a", "b&=");
-        final String data = oldEncoder(inMap);
-        final Map<String, String> outMap = new HashMap<String, String>(0);
-        decode(outMap, data);
-        assertEquals(0, outMap.size());
-    }
-
-    @Test
-    public void decode_values_with_gibberish_in_them() throws UnsupportedEncodingException {
-        final String data = "asfjdlkasjdflk";
-        final Map<String, String> outMap = new HashMap<String, String>(1);
-        decode(outMap, data);
-        assertEquals(0, outMap.size());
+        values.forEach((key, value) -> flash.append("\u0000").append(key).append(":").append(value).append("\u0000"));
+        return URLEncoder.encode(flash.toString(), StandardCharsets.UTF_8);
     }
 }

@@ -19,34 +19,34 @@ package ninja.standalone;
 import com.neovisionaries.ws.client.WebSocket;
 import com.neovisionaries.ws.client.WebSocketCloseCode;
 import com.neovisionaries.ws.client.WebSocketFactory;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
 import static ninja.standalone.NinjaJettyTest.RANDOM_PORT;
 import static org.hamcrest.CoreMatchers.is;
-import static org.junit.Assert.assertThat;
-import org.junit.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
 
-public class WebSocketTest {
-    
+class WebSocketTest {
+    private final NinjaJetty standalone = new NinjaJetty();
+
+    @AfterEach
+    void shutdown() {
+        standalone.shutdown();
+    }
+
     @Test
-    public void websocketsEnabled() throws Exception {
+    void websocketsEnabled() throws Exception {
         // this test is not really specific to jetty, but its easier to test here
-        NinjaJetty standalone = new NinjaJetty()
-            .externalConfigurationPath("conf/jetty.com.session.conf")
-            .port(RANDOM_PORT);
-        
+        standalone.externalConfigurationPath("conf/jetty.com.session.conf")
+                .port(RANDOM_PORT)
+                .start();
+
+        WebSocket ws = new WebSocketFactory().createSocket("ws://localhost:" + RANDOM_PORT + "/example");
         try {
-            standalone.start();
-            
-            String url = "ws://localhost:" + RANDOM_PORT + "/example";
-            WebSocket ws = new WebSocketFactory().createSocket(url);
-            try {
-                ws.connect();
-                assertThat(ws.isOpen(), is(true));
-            } finally {
-                ws.disconnect(WebSocketCloseCode.NORMAL);
-            }
+            ws.connect();
+            assertThat(ws.isOpen(), is(true));
         } finally {
-            standalone.shutdown();
+            ws.disconnect(WebSocketCloseCode.NORMAL);
         }
     }
-    
 }

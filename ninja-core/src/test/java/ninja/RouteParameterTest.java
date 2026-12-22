@@ -16,35 +16,27 @@
 
 package ninja;
 
-import static org.junit.Assert.assertThat;
-import org.junit.Test;
-import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
 import static org.hamcrest.CoreMatchers.is;
-import static org.hamcrest.CoreMatchers.nullValue;
-import static org.hamcrest.Matchers.aMapWithSize;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.anEmptyMap;
 
-public class RouteParameterTest {
-
+class RouteParameterTest {
     @Test
-    public void parse() {
-        Map<String,RouteParameter> params;
-        RouteParameter param;
-        
-        // no named parameters is null
-        params = RouteParameter.parse("/user");
-        assertThat(params, aMapWithSize(0));
-        
-        params = RouteParameter.parse("/user/{id}/{email: [0-9]+}");
-        
-        param = params.get("id");
-        assertThat(param.getName(), is("id"));
-        assertThat(param.getToken(), is("{id}"));
-        assertThat(param.getRegex(), is(nullValue()));
-        
-        param = params.get("email");
-        assertThat(param.getName(), is("email"));
-        assertThat(param.getToken(), is("{email: [0-9]+}"));
-        assertThat(param.getRegex(), is("[0-9]+"));
+    void uriWithoutPlaceholdersHasNoParameters() {
+        assertThat(RouteParameter.parse("/user"), is(anEmptyMap()));
     }
-    
+
+    @ParameterizedTest
+    @CsvSource({"id, {id},", "email, {email: [0-9]+}, [0-9]+"})
+    void parsesNameTokenAndRegex(String name, String token, String regex) {
+        RouteParameter parameter = RouteParameter.parse("/user/{id}/{email: [0-9]+}").get(name);
+
+        assertThat(parameter.getName(), is(name));
+        assertThat(parameter.getToken(), is(token));
+        assertThat(parameter.getRegex(), is(regex));
+    }
 }

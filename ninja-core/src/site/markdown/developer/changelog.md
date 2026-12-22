@@ -1,3 +1,14 @@
+Version 7.0.0-dext.6 (internal Dext build of 7.0.0)
+====================================================
+
+* 2026-12-21 Tests run on JUnit 6 (Jupiter), and so does ninja-test-utilities. A project that uses it needs
+  Surefire 3 and the annotations from org.junit.jupiter.api. RecycledNinjaServerTester still starts one server
+  for a test class, and its @Nested classes share that server. The new NinjaServerExtension does the same
+  without a base class and can inject the NinjaTestServer into a test method. NinjaRunner is gone, use
+  @ExtendWith(NinjaInjectionExtension.class) instead. ninja-test-utilities brings hamcrest 3.0 in place of
+  java-hamcrest 2.0.0.0. MockNinjaProperties throws IllegalArgumentException instead of AssertionError when it
+  gets an odd number of arguments (georgigm)
+
 Version 7.0.0-dext.5 (internal Dext build of 7.0.0)
 ====================================================
 

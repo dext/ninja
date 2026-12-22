@@ -20,26 +20,35 @@ import ninja.utils.HttpCacheToolkit;
 import ninja.utils.MimeTypes;
 import ninja.utils.NinjaProperties;
 import ninja.utils.ResponseStreams;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 
 import static org.hamcrest.CoreMatchers.containsString;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-@RunWith(MockitoJUnitRunner.class)
-public class AssetsControllerTest {
-
+@ExtendWith(MockitoExtension.class)
+class AssetsControllerTest {
     @Mock
     private MimeTypes mimeTypes;
 
@@ -54,343 +63,149 @@ public class AssetsControllerTest {
 
     @Mock
     private ResponseStreams responseStreams;
-    
+
     @Mock
     private NinjaProperties ninjaProperties;
 
     private AssetsController assetsController;
-    
-    @Before
-    public final void before() {
-        assetsController = new AssetsController(
-                new AssetsControllerHelper(),
-                httpCacheToolkit, 
-                mimeTypes, 
-                ninjaProperties);
+
+    @BeforeEach
+    void before() {
+        assetsController = createController(new AssetsControllerHelper());
     }
-    
-    
-    
-    @Test
-    public void testServeStatic404() {
-        when(contextRenderable.getRequestPath()).thenReturn("notAvailable");
-        Result result2 = assetsController.serveStatic();
 
-        Renderable renderable = (Renderable) result2.getRenderable();
+    private AssetsController createController(AssetsControllerHelper assetsControllerHelper) {
+        return new AssetsController(assetsControllerHelper, httpCacheToolkit, mimeTypes, ninjaProperties);
+    }
 
-        Result result = Results.ok();
+    private void render(Result assetResult, Result result) {
+        ((Renderable) assetResult.getRenderable()).render(contextRenderable, result);
+    }
 
-        renderable.render(contextRenderable, result);
+    private ByteArrayOutputStream captureOutput() throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        when(contextRenderable.finalizeHeadersWithoutFlashAndSessionCookie(any(Result.class))).thenReturn(responseStreams);
+        when(responseStreams.getOutputStream()).thenReturn(output);
+        return output;
+    }
 
+    private int renderedStatusCode() {
         verify(contextRenderable).finalizeHeadersWithoutFlashAndSessionCookie(resultCaptor.capture());
-        assertEquals(Results.notFound().getStatusCode(), resultCaptor.getValue().getStatusCode());
-
+        return resultCaptor.getValue().getStatusCode();
     }
-    
-    @Test
-    public void testServeStaticSecurityClassesWithoutSlash() {
-        when(contextRenderable.getRequestPath()).thenReturn("ninja/Ninja.class");
-        Result result2 = assetsController.serveStatic();
 
-        Renderable renderable = (Renderable) result2.getRenderable();
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "notAvailable",
+            "ninja/Ninja.class",
+            "/ninja/Ninja.class",
+            "/assets/../../conf/heroku.conf"})
+    void serveStaticAnswers404ForAnythingThatIsNotAnAsset(String requestPath) {
+        when(contextRenderable.getRequestPath()).thenReturn(requestPath);
 
-        Result result = Results.ok();
+        render(assetsController.serveStatic(), Results.ok());
 
-        renderable.render(contextRenderable, result);
-
-        verify(contextRenderable).finalizeHeadersWithoutFlashAndSessionCookie(resultCaptor.capture());
-        assertEquals(Results.notFound().getStatusCode(), resultCaptor.getValue().getStatusCode());
-
-    }
-    
-    @Test
-    public void testServeStaticSecurityClassesAbsolute() {
-
-        when(contextRenderable.getRequestPath()).thenReturn("/ninja/Ninja.class");
-        Result result2 = assetsController.serveStatic();
-
-        Renderable renderable = (Renderable) result2.getRenderable();
-
-        Result result = Results.ok();
-
-        renderable.render(contextRenderable, result);
-
-        verify(contextRenderable).finalizeHeadersWithoutFlashAndSessionCookie(resultCaptor.capture());
-        assertEquals(Results.notFound().getStatusCode(), resultCaptor.getValue().getStatusCode());
-
-    }
-    
-    @Test
-    public void testServeStaticSecurityNoRelativePathWorks() {
-        //This theoretically could work as robots.txt is there..
-        // But it should
-        when(contextRenderable.getRequestPath()).thenReturn("/assets/../../conf/heroku.conf");
-        
-        Result result2 = assetsController.serveStatic();
-
-        Renderable renderable = (Renderable) result2.getRenderable();
-
-        Result result = Results.ok();
-
-        renderable.render(contextRenderable, result);
-
-        verify(contextRenderable).finalizeHeadersWithoutFlashAndSessionCookie(resultCaptor.capture());
-        assertEquals(Results.notFound().getStatusCode(), resultCaptor.getValue().getStatusCode());
+        assertEquals(Result.SC_404_NOT_FOUND, renderedStatusCode());
     }
 
     @Test
-    public void testServeStaticDirectory() {
-        AssetsControllerHelper assetsControllerHelper = Mockito.mock(AssetsControllerHelper.class, Mockito.CALLS_REAL_METHODS);
-
-        assetsController = new AssetsController(
-                assetsControllerHelper,
-                httpCacheToolkit,
-                mimeTypes,
-                ninjaProperties);
-
+    void serveStaticAnswers404ForADirectory() {
+        AssetsControllerHelper assetsControllerHelper = mock(AssetsControllerHelper.class, CALLS_REAL_METHODS);
+        assetsController = createController(assetsControllerHelper);
         when(contextRenderable.getRequestPath()).thenReturn("/");
-        Result result2 = assetsController.serveStatic();
 
-        Renderable renderable = (Renderable) result2.getRenderable();
+        render(assetsController.serveStatic(), Results.ok());
 
-        Result result = Results.ok();
-
-        renderable.render(contextRenderable, result);
-
-        verify(assetsControllerHelper).isDirectoryURL(this.getClass().getResource("/assets/"));
-        verify(contextRenderable).finalizeHeadersWithoutFlashAndSessionCookie(resultCaptor.capture());
-        assertEquals(Results.notFound().getStatusCode(), resultCaptor.getValue().getStatusCode());
+        verify(assetsControllerHelper).isDirectoryURL(getClass().getResource("/assets/"));
+        assertEquals(Result.SC_404_NOT_FOUND, renderedStatusCode());
     }
 
     @Test
-    public void testServeStatic304NotModified() {
+    void serveStaticDoesNotStreamAnUnmodifiedAsset() {
+        when(contextRenderable.getRequestPath()).thenReturn("/assets/testasset.txt");
+        Result result = Results.ok().status(Result.SC_304_NOT_MODIFIED);
 
-        when(contextRenderable.getRequestPath()).thenReturn(
-                "/assets/testasset.txt");
+        render(assetsController.serveStatic(), result);
 
-        Result result2 = assetsController.serveStatic();
-
-        Renderable renderable = (Renderable) result2.getRenderable();
-
-        Result result = Results.ok();
-        // manually set to not modified => asset controller should
-        // only finalize, but not stream
-        result.status(Result.SC_304_NOT_MODIFIED);
-
-        renderable.render(contextRenderable, result);
-        // test streaming of resource:
-        // => not modified:
-        // check etag has been called
-        verify(httpCacheToolkit).addEtag(Mockito.eq(contextRenderable),
-                Mockito.eq(result), Mockito.anyLong());
-
-        verify(contextRenderable).finalizeHeadersWithoutFlashAndSessionCookie(resultCaptor.capture());
-
-        // make sure we get the correct result...
-        assertEquals(Result.SC_304_NOT_MODIFIED, resultCaptor.getValue()
-                .getStatusCode());
-
+        verify(httpCacheToolkit).addEtag(eq(contextRenderable), eq(result), anyLong());
+        assertEquals(Result.SC_304_NOT_MODIFIED, renderedStatusCode());
+        verifyNoInteractions(responseStreams);
     }
-    
+
     @Test
-    public void testStaticDirectoryIsFileSystemInDevMode() {
-        
-        // some more setup needed:
-        Mockito.when(ninjaProperties.isDev()).thenReturn(true);
-        AssetsControllerHelper assetsControllerHelper = Mockito.mock(AssetsControllerHelper.class, Mockito.CALLS_REAL_METHODS);
+    void devModeAnswers404ForAMissingAsset() {
+        when(ninjaProperties.isDev()).thenReturn(true);
+        AssetsControllerHelper assetsControllerHelper = mock(AssetsControllerHelper.class, CALLS_REAL_METHODS);
+        assetsController = createController(assetsControllerHelper);
+        when(contextRenderable.getRequestPath()).thenReturn("/assets/testasset-not-existent.txt");
 
-        assetsController = new AssetsController(
-                assetsControllerHelper,
-                httpCacheToolkit, 
-                mimeTypes, 
-                ninjaProperties);         
+        render(assetsController.serveStatic(), Results.ok());
 
-        when(contextRenderable.getRequestPath()).thenReturn(
-                "/assets/testasset-not-existent.txt");
-
-        Result result2 = assetsController.serveStatic();
-
-        Renderable renderable = (Renderable) result2.getRenderable();
-        renderable.render(contextRenderable, Results.ok());
         verify(assetsControllerHelper).normalizePathWithoutLeadingSlash("/assets/testasset-not-existent.txt", true);
-        verify(contextRenderable).finalizeHeadersWithoutFlashAndSessionCookie(resultCaptor.capture());
-        assertEquals(404, resultCaptor.getValue().getStatusCode());
-        
+        assertEquals(Result.SC_404_NOT_FOUND, renderedStatusCode());
     }
-    
-    @Test
-    public void testStaticDirectoryClassPathWhenFileNotInFileSystemInDevMode() throws Exception {
-        
-        // some more setup needed:
-        Mockito.when(ninjaProperties.isDev()).thenReturn(true);
-        AssetsControllerHelper assetsControllerHelper = Mockito.mock(AssetsControllerHelper.class, Mockito.CALLS_REAL_METHODS);
 
-        assetsController = new AssetsController(
-                assetsControllerHelper,
-                httpCacheToolkit, 
-                mimeTypes, 
-                ninjaProperties);         
+    @ParameterizedTest(name = "dev mode: {0}")
+    @ValueSource(booleans = {true, false})
+    void assetIsServedFromTheClasspathWhenItIsNotInTheFileSystem(boolean devMode) throws Exception {
+        when(ninjaProperties.isDev()).thenReturn(devMode);
+        AssetsControllerHelper assetsControllerHelper = mock(AssetsControllerHelper.class, CALLS_REAL_METHODS);
+        assetsController = createController(assetsControllerHelper);
+        when(contextRenderable.getRequestPath()).thenReturn("/assets/testasset.txt");
+        captureOutput();
 
-        when(contextRenderable.getRequestPath()).thenReturn(
-                "/assets/testasset.txt");
-        when(contextRenderable.finalizeHeadersWithoutFlashAndSessionCookie(Mockito.any(Result.class))).thenReturn(
-                responseStreams);
-        ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-        when(responseStreams.getOutputStream()).thenReturn(
-                byteArrayOutputStream);
+        render(assetsController.serveStatic(), Results.ok());
 
-        Result result2 = assetsController.serveStatic();
-
-        Renderable renderable = (Renderable) result2.getRenderable();
-        renderable.render(contextRenderable, Results.ok());
         verify(assetsControllerHelper).normalizePathWithoutLeadingSlash("/assets/testasset.txt", true);
-        verify(contextRenderable).finalizeHeadersWithoutFlashAndSessionCookie(resultCaptor.capture());
-        assertEquals(200, resultCaptor.getValue().getStatusCode());
-
+        assertEquals(Result.SC_200_OK, renderedStatusCode());
     }
-    
+
     @Test
-    public void testStaticDirectoryIsClassPathInProdMode() throws Exception {
-        
-        // some more setup needed:
-        Mockito.when(ninjaProperties.isDev()).thenReturn(false);
-        AssetsControllerHelper assetsControllerHelper = Mockito.mock(AssetsControllerHelper.class, Mockito.CALLS_REAL_METHODS);
-        assetsController = new AssetsController(
-                assetsControllerHelper,
-                httpCacheToolkit, 
-                mimeTypes, 
-                ninjaProperties);         
-        when(contextRenderable.getRequestPath()).thenReturn(
-                "/assets/testasset.txt");
-        when(contextRenderable.finalizeHeadersWithoutFlashAndSessionCookie(Mockito.any(Result.class))).thenReturn(
-                responseStreams);
-        ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-        when(responseStreams.getOutputStream()).thenReturn(
-                byteArrayOutputStream);
-
-        Result result2 = assetsController.serveStatic();
-
-        Renderable renderable = (Renderable) result2.getRenderable();
-        renderable.render(contextRenderable, Results.ok());
-        verify(assetsControllerHelper).normalizePathWithoutLeadingSlash("/assets/testasset.txt", true);
-
-    }
-    
-    @Test
-    public void testServeStaticNormalOperationModifiedNoCaching()
-            throws Exception {
-
+    void serveStaticStreamsAnAsset() throws Exception {
         Result result = Results.ok();
+        when(contextRenderable.getRequestPath()).thenReturn("/assets/testasset.txt");
+        when(mimeTypes.getContentType(eq(contextRenderable), anyString())).thenReturn("mimetype");
+        ByteArrayOutputStream output = captureOutput();
 
-        when(contextRenderable.getRequestPath()).thenReturn(
-                "/assets/testasset.txt");
+        render(assetsController.serveStatic(), result);
 
-        when(mimeTypes.getContentType(Mockito.eq(contextRenderable),
-                        Mockito.anyString())).thenReturn("mimetype");
-
-        when(contextRenderable.finalizeHeadersWithoutFlashAndSessionCookie(Mockito.eq(result))).thenReturn(
-                responseStreams);
-
-        ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-        when(responseStreams.getOutputStream()).thenReturn(
-                byteArrayOutputStream);
-        Result result2 = assetsController.serveStatic();
-
-        Renderable renderable = (Renderable) result2.getRenderable();
-
-        renderable.render(contextRenderable, result);
-        // test streaming of resource:
-        // => not modified:
-        // check etag has been called
-        verify(httpCacheToolkit).addEtag(Mockito.eq(contextRenderable),
-                Mockito.eq(result), Mockito.anyLong());
-
-        verify(contextRenderable).finalizeHeadersWithoutFlashAndSessionCookie(resultCaptor.capture());
-
-        // make sure we get the correct result...
-        assertEquals(Result.SC_200_OK, resultCaptor.getValue().getStatusCode());
-        // we mocked this one:
+        verify(httpCacheToolkit).addEtag(eq(contextRenderable), eq(result), anyLong());
+        assertEquals(Result.SC_200_OK, renderedStatusCode());
+        assertSame(result, resultCaptor.getValue());
         assertEquals("mimetype", result.getContentType());
-
-        // make sure the content is okay...
-        assertEquals("testasset", byteArrayOutputStream.toString());
-
+        assertEquals("testasset", output.toString());
     }
-    
+
     @Test
-    public void testServeStaticRobotsTxt()
-            throws Exception {
-
+    void serveStaticStreamsRobotsTxt() throws Exception {
         Result result = Results.ok();
+        when(contextRenderable.getRequestPath()).thenReturn("/robots.txt");
+        when(mimeTypes.getContentType(eq(contextRenderable), anyString())).thenReturn("mimetype");
+        ByteArrayOutputStream output = captureOutput();
 
-        when(contextRenderable.getRequestPath()).thenReturn(
-                "/robots.txt");
+        render(assetsController.serveStatic(), result);
 
-        when(mimeTypes.getContentType(Mockito.eq(contextRenderable),
-                        Mockito.anyString())).thenReturn("mimetype");
-
-        when(contextRenderable.finalizeHeadersWithoutFlashAndSessionCookie(Mockito.eq(result))).thenReturn(
-                responseStreams);
-
-        ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-        when(responseStreams.getOutputStream()).thenReturn(
-                byteArrayOutputStream);
-        Result result2 = assetsController.serveStatic();
-
-        Renderable renderable = (Renderable) result2.getRenderable();
-
-        renderable.render(contextRenderable, result);
-        // test streaming of resource:
-        // => not modified:
-        // check etag has been called
-        verify(httpCacheToolkit).addEtag(Mockito.eq(contextRenderable),
-                Mockito.eq(result), Mockito.anyLong());
-
-        verify(contextRenderable).finalizeHeadersWithoutFlashAndSessionCookie(resultCaptor.capture());
-
-        // make sure we get the correct result...
-        assertEquals(Result.SC_200_OK, resultCaptor.getValue().getStatusCode());
-        // we mocked this one:
+        verify(httpCacheToolkit).addEtag(eq(contextRenderable), eq(result), anyLong());
+        assertEquals(Result.SC_200_OK, renderedStatusCode());
+        assertSame(result, resultCaptor.getValue());
         assertEquals("mimetype", result.getContentType());
-
-        String content = byteArrayOutputStream.toString();
-        assertThat(content, containsString("User-agent: *"));
-        assertThat(content, containsString("Disallow: /"));
+        assertThat(output.toString(), containsString("User-agent: *"));
+        assertThat(output.toString(), containsString("Disallow: /"));
     }
-    
+
     @Test
-    public void testServeWebJars() throws Exception {
-        AssetsControllerHelper assetsControllerHelper 
-                = Mockito.mock(AssetsControllerHelper.class, Mockito.CALLS_REAL_METHODS);
-        assetsController = new AssetsController(
-                assetsControllerHelper,
-                httpCacheToolkit, 
-                mimeTypes, 
-                ninjaProperties);  
+    void serveWebJarsStreamsAnAsset() throws Exception {
+        AssetsControllerHelper assetsControllerHelper = mock(AssetsControllerHelper.class, CALLS_REAL_METHODS);
+        assetsController = createController(assetsControllerHelper);
         Result result = Results.ok();
+        when(contextRenderable.getRequestPath()).thenReturn("/webjar_asset.txt");
+        ByteArrayOutputStream output = captureOutput();
 
-        when(contextRenderable.getRequestPath()).thenReturn(
-                "/webjar_asset.txt");
+        render(assetsController.serveWebJars(), result);
 
-        when(contextRenderable.finalizeHeadersWithoutFlashAndSessionCookie(Mockito.eq(result))).thenReturn(
-                responseStreams);
-
-        ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-        when(responseStreams.getOutputStream()).thenReturn(
-                byteArrayOutputStream);
-        Result result2 = assetsController.serveWebJars();
-
-        Renderable renderable = (Renderable) result2.getRenderable();
-
-        renderable.render(contextRenderable, result);
-
-        verify(contextRenderable).finalizeHeadersWithoutFlashAndSessionCookie(resultCaptor.capture());
-
-        // make sure we get the correct result...
-        assertEquals(Result.SC_200_OK, resultCaptor.getValue().getStatusCode());
-
-        assertEquals("webjar_asset", byteArrayOutputStream.toString());
+        assertEquals(Result.SC_200_OK, renderedStatusCode());
+        assertSame(result, resultCaptor.getValue());
+        assertEquals("webjar_asset", output.toString());
         verify(assetsControllerHelper).normalizePathWithoutLeadingSlash("/webjar_asset.txt", true);
-
     }
 }

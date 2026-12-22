@@ -17,8 +17,8 @@
 package ninja.websockets.jsr356;
 
 import ninja.Route;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import javax.websocket.DeploymentException;
 import javax.websocket.Endpoint;
@@ -26,51 +26,42 @@ import javax.websocket.server.ServerContainer;
 import javax.websocket.server.ServerEndpointConfig;
 
 import static org.hamcrest.CoreMatchers.is;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-public class Jsr356WebSocketsTest {
-    
+class Jsr356WebSocketsTest {
     private final ServerContainer serverContainer = mock(ServerContainer.class);
     private final Route route = mock(Route.class);
     private final Jsr356WebSockets webSockets = new Jsr356WebSockets(serverContainer);
-    
-    @Before
-    public final void before() {
+
+    @BeforeEach
+    void setUp() {
         when(route.getUri()).thenReturn("/test");
     }
-    
+
     @Test
-    public void compileRoute() throws DeploymentException {
-        assertThat(webSockets.isEnabled(), is(true));
-        
+    void compileRouteAddsTheEndpoint() throws DeploymentException {
         doReturn(Endpoint.class).when(route).getControllerClass();
-        
+
+        assertTrue(webSockets.isEnabled());
         webSockets.compileRoute(route);
-        
-        verify(serverContainer).addEndpoint((ServerEndpointConfig)any());
+
+        verify(serverContainer).addEndpoint(any(ServerEndpointConfig.class));
     }
-    
+
     @Test
-    public void compileRouteIsNotAnEndpoint() throws DeploymentException {
-        assertThat(webSockets.isEnabled(), is(true));
-        
+    void compileRouteRefusesAControllerThatIsNotAnEndpoint() throws DeploymentException {
         doReturn(Object.class).when(route).getControllerClass();
-        
-        try {
-            webSockets.compileRoute(route);
-            fail();
-        } catch (IllegalArgumentException e) {
-            // expected
-        }
-        
-        verify(serverContainer, times(0)).addEndpoint((ServerEndpointConfig)any());
+
+        assertTrue(webSockets.isEnabled());
+        assertThrows(IllegalArgumentException.class, () -> webSockets.compileRoute(route));
+
+        verify(serverContainer, never()).addEndpoint(any(ServerEndpointConfig.class));
     }
-    
 }

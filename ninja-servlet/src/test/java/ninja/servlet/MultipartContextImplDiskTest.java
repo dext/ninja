@@ -17,16 +17,14 @@
 package ninja.servlet;
 
 import ninja.uploads.DiskFileItemProvider;
-import org.junit.Before;
+import org.junit.jupiter.api.BeforeEach;
 
 import javax.servlet.ServletException;
 import java.io.IOException;
 
-public class MultipartContextImplDiskTest extends AbstractMultipartContextImplTest {
-
-    @Before
-    public final void setUp() throws IOException, ServletException {
+class MultipartContextImplDiskTest extends AbstractMultipartContextImplTest {
+    @BeforeEach
+    void setUp() throws IOException, ServletException {
         init(DiskFileItemProvider.class);
     }
-    
 }

@@ -16,50 +16,38 @@
 
 package ninja.standalone;
 
-import static org.hamcrest.CoreMatchers.containsString;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
+import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
-import static org.hamcrest.CoreMatchers.nullValue;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-public class NinjaConsoleTest {
-    
+class NinjaConsoleTest {
+    private final NinjaConsole console = new NinjaConsole();
+
     @Test
-    public void ninjaPropertiesThrowsExceptionUntilConfigured() throws Exception {
-        NinjaConsole console = new NinjaConsole();
-        
-        try {
-            console.getNinjaProperties();
-            fail("exception expected");
-        } catch (IllegalStateException e) {
-            assertThat(e.getMessage(), containsString("configure() not called"));
-        }
-        
+    void ninjaPropertiesThrowsExceptionUntilConfigured() throws Exception {
+        IllegalStateException e = assertThrows(IllegalStateException.class, console::getNinjaProperties);
+        assertThat(e.getMessage(), containsString("configure() not called"));
+
         console.configure();
-        
-        assertThat(console.getNinjaProperties(), is(not(nullValue())));
-    }
-    
-    @Test
-    public void start() throws Exception {
-        NinjaConsole console = new NinjaConsole();
 
-        try {
-            console.getInjector();
-            fail("exception expected");
-        } catch (IllegalStateException e) {
-            assertThat(e.getMessage(), containsString("start() not called"));
-        }
-        
+        assertThat(console.getNinjaProperties(), is(notNullValue()));
+    }
+
+    @Test
+    void injectorThrowsExceptionUntilStarted() throws Exception {
+        IllegalStateException e = assertThrows(IllegalStateException.class, console::getInjector);
+        assertThat(e.getMessage(), containsString("start() not called"));
+
         console.start();
         try {
-            assertThat(console.getInjector(), is(not(nullValue())));
+            assertThat(console.getInjector(), is(notNullValue()));
         } finally {
             console.shutdown();
         }
     }
-    
 }

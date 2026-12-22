@@ -35,7 +35,7 @@ Mocked tests are done via Mockito. A corresponding test would test if the contro
 an "ok" or "not found".
 
 <pre class="prettyprint">
-@RunWith(MockitoJUnitRunner.class)
+@ExtendWith(MockitoExtension.class)
 public class ApiControllerMockTest {
 
     @Mock
@@ -43,7 +43,7 @@ public class ApiControllerMockTest {
 
     ApiController apiController;
 
-    @Before
+    @BeforeEach
     public void setupTest() {
         apiController = new ApiController();
         apiController.articleDao = articleDao;

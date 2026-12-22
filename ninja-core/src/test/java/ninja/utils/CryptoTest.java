@@ -16,42 +16,30 @@
 
 package ninja.utils;
 
-import static org.junit.Assert.assertEquals;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 
-import org.junit.Before;
-import org.junit.Test;
-import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
-
-public class CryptoTest {
-
+@ExtendWith(MockitoExtension.class)
+class CryptoTest {
     @Mock
     private NinjaProperties ninjaProperties;
 
-    private Crypto crypto;
-
-    @Before
-    public final void setup() {
-        MockitoAnnotations.initMocks(this);
-
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            f0f591a35650937c9559ee8f98cc29dac46c3fcb, Sentence to sign
+            ba864c24a2a80a639d4f76bb44fd71650dcd4904, Another sentence to sign
+            4ad5fb0895dbc0c7172f9fc85d59f74b69f99b8b, Yet another sentence to sign
+            """)
+    void signsWithTheApplicationSecret(String expectedSignature, String text) {
         when(ninjaProperties.getOrDie(NinjaConstant.applicationSecret))
-                .thenReturn(
-                        "Fxu6U5BTGIJZ06c8bD1xkhHc3Ct5JZXlst8tJ1K5uJJPaLdceDo6CUz0iWpjjQUY");
+                .thenReturn("Fxu6U5BTGIJZ06c8bD1xkhHc3Ct5JZXlst8tJ1K5uJJPaLdceDo6CUz0iWpjjQUY");
 
-        crypto = new Crypto(ninjaProperties);
+        assertEquals(expectedSignature, new Crypto(ninjaProperties).signHmacSha1(text));
     }
-
-    @Test
-    public void testSigning() {
-
-        assertEquals("f0f591a35650937c9559ee8f98cc29dac46c3fcb",
-                crypto.signHmacSha1("Sentence to sign"));
-        assertEquals("ba864c24a2a80a639d4f76bb44fd71650dcd4904",
-                crypto.signHmacSha1("Another sentence to sign"));
-        assertEquals("4ad5fb0895dbc0c7172f9fc85d59f74b69f99b8b",
-                crypto.signHmacSha1("Yet another sentence to sign"));
-
-    }
-
 }

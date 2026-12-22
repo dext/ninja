@@ -1,33 +1,33 @@
 Advanced
 ========
 
-NinjaRunner
------------
+NinjaInjectionExtension
+-----------------------
 
-NinjaRunner makes it easy to test DAOs and service objects.
+NinjaInjectionExtension makes it easy to test DAOs and service objects.
 Service objects are generally the place where business logic executed.
 Each service object may be injected a lot of DAOs.
 
 Suppose you have some service objects ,
-without NinjaRunner , the only way to test service objects is to <code>getInstance()</code>
+without NinjaInjectionExtension , the only way to test service objects is to <code>getInstance()</code>
 of these DAOs
 from Guice's injector and manually constructor-injecting to the service object
-in NinjaTest's <code>@Before</code> method.
+in NinjaTest's <code>@BeforeEach</code> method.
 
-With NinjaRunner, you just add <code>@RunWith(NinjaRunner.class)</code> to your test class ,
+With NinjaInjectionExtension, you just add <code>@ExtendWith(NinjaInjectionExtension.class)</code> to your test class ,
 and declare <code>@Inject private ServiceObj serviceObj</code> and you'll get an
-injected serviceObj. No more <code>@Before</code> methods.
+injected serviceObj. No more <code>@BeforeEach</code> methods.
 
 Code Example:
  
 <pre class="prettyprint">
-&#064;RunWith(NinjaRunner.class)
+&#064;ExtendWith(NinjaInjectionExtension.class)
 public class DataServiceTest  {
     &#064;Inject private ServiceObj serviceObj;
 
     &#064;Test
     public void testDataService() {
-        assert (serviceObj != null);
+        assertNotNull(serviceObj);
     }
 }
 </pre>
@@ -51,13 +51,13 @@ Check an example:
 
 <pre class="prettyprint">
 import ninja.NinjaDaoTestBase;
-import org.junit.*;
+import org.junit.jupiter.api.*;
 
 public class AbstractDaoTest extends NinjaDaoTestBase {
 
     private TestDao testDao;
 
-    @Before
+    @BeforeEach
     public void setup(){
         //Instanting DAO using super method
         testDao = getInstance(TestDao.class);

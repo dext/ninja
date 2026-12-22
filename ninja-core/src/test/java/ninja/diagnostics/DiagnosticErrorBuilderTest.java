@@ -16,45 +16,34 @@
 
 package ninja.diagnostics;
 
-import org.junit.Assert;
-import org.junit.Test;
-
 import java.nio.file.Path;
-import java.nio.file.Paths;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
-public class DiagnosticErrorBuilderTest {
-    
-    Path baseDir = Paths.get("src", "test", "java");
-    Path testSourceDir = Paths.get("ninja", "diagnostics");
-    Path relativeSourcePath = testSourceDir.resolve("DiagnosticErrorBuilderTest.java");
-    
-    @Test
-    public void stackTraceAnalysis() throws Exception {
-    
-        // throw exception from this class!
-        Exception e = null;
-        try {
-            throw new Exception("me!");
-        } catch (Exception ex) {
-            e = ex;
-        }
-        
-        // since we are in "test" directory this shouldn't find anything
-        Assert.assertNull(DiagnosticErrorBuilder.findFirstStackTraceElementWithSourceCodeInProject(e));
-        
-        // change baseDir to "src/test/java"
-        DiagnosticErrorBuilder.baseDirectory = baseDir.toString();
-        
-        StackTraceElement ste = DiagnosticErrorBuilder.findFirstStackTraceElementWithSourceCodeInProject(e);
-        
-        // should be first element in stacktrace
-        Assert.assertSame(ste, e.getStackTrace()[0]);
-        
-        // verify what relative path of source it calculates
-        String path = DiagnosticErrorBuilder.getSourceCodeRelativePathForStackTraceElement(ste);
-        
-        Assert.assertEquals(relativeSourcePath.toString(), path);
-        
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
+class DiagnosticErrorBuilderTest {
+    private final String originalBaseDirectory = DiagnosticErrorBuilder.baseDirectory;
+
+    @AfterEach
+    void restoreBaseDirectory() {
+        DiagnosticErrorBuilder.baseDirectory = originalBaseDirectory;
     }
-    
+
+    @Test
+    void stackTraceAnalysis() {
+        Exception e = new Exception("me!");
+
+        // this class is not below the default directory of the project's sources
+        assertNull(DiagnosticErrorBuilder.findFirstStackTraceElementWithSourceCodeInProject(e));
+
+        DiagnosticErrorBuilder.baseDirectory = Path.of("src", "test", "java").toString();
+        StackTraceElement element = DiagnosticErrorBuilder.findFirstStackTraceElementWithSourceCodeInProject(e);
+
+        assertSame(e.getStackTrace()[0], element);
+        assertEquals(Path.of("ninja", "diagnostics", "DiagnosticErrorBuilderTest.java").toString(),
+                DiagnosticErrorBuilder.getSourceCodeRelativePathForStackTraceElement(element));
+    }
 }

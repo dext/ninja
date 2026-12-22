@@ -16,74 +16,52 @@
 
 package ninja.servlet;
 
+import com.google.inject.Injector;
+import controller.DummyControllerForTesting;
+import java.util.Optional;
 import ninja.Bootstrap;
 import ninja.Context;
-import ninja.Route;
 import ninja.Router;
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaMode;
 import ninja.utils.NinjaPropertiesImpl;
-import org.junit.Test;
-import org.mockito.Mockito;
-
-import java.util.Optional;
+import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.CoreMatchers.instanceOf;
 import static org.hamcrest.CoreMatchers.is;
-import static org.junit.Assert.assertThat;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-public class NinjaServletBootstrapTest {
-    
-    NinjaPropertiesImpl ninjaPropertiesImpl;
-    
+class NinjaServletBootstrapTest {
     @Test
-    public void userSuppliedServletModuleInConfDirectory() {
+    void picksUpTheServletModuleInTheConfPackage() {
+        Injector injector = boot(NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build());
 
-        ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
-        
-        Bootstrap bootstrap = new NinjaServletBootstrap(ninjaPropertiesImpl, Optional.empty());
-        
-        bootstrap.boot();
-        
-        assertThat(bootstrap.getInjector().getInstance(Context.class),
-                is(instanceOf(NinjaServletContext.class)));
-        
-        assertThat(
-                "Ninja Boostrap process picks up user supplied Guice servlet module in conf.ServletModule",
-                bootstrap.getInjector().getInstance(conf.ServletModule.DummyInterfaceForTesting.class),
-                is(instanceOf(conf.ServletModule.DummyClassForTesting.class)));
-        
-        
-        Router router = bootstrap.getInjector().getInstance(Router.class);
-        Route route = router.getRouteFor("GET", "/");
-
-        assertThat("conf.Routes initialized properly. We get back the class we defined by the route.",
-                route.getControllerClass(), is(instanceOf(controller.DummyControllerForTesting.class.getClass())));
+        assertThat(injector.getInstance(Context.class), instanceOf(NinjaServletContext.class));
+        assertThat(injector.getInstance(conf.ServletModule.DummyInterfaceForTesting.class),
+                instanceOf(conf.ServletModule.DummyClassForTesting.class));
+        assertEquals(DummyControllerForTesting.class, controllerFor(injector, "/"));
     }
-    
-    @Test
-    public void userSuppliedServletModuleInShiftedConfDirectory() {
-        
-        ninjaPropertiesImpl = Mockito.spy(ninjaPropertiesImpl = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build());
-        
-        Mockito.when(
-                ninjaPropertiesImpl.get(NinjaConstant.APPLICATION_MODULES_BASE_PACKAGE))
-                .thenReturn("custom_base_package");
-        
-        Bootstrap bootstrap = new NinjaServletBootstrap(ninjaPropertiesImpl, Optional.empty());
-        
-        bootstrap.boot();
-        
-        assertThat(
-                "Ninja Boostrap process picks up user supplied Guice servlet module in custom_base_package.conf.ServletModule",
-                bootstrap.getInjector().getInstance(custom_base_package.conf.ServletModule.DummyInterfaceForTesting.class),
-                is(instanceOf(custom_base_package.conf.ServletModule.DummyClassForTesting.class)));
-        
-        
-        Router router = bootstrap.getInjector().getInstance(Router.class);
-        Route route = router.getRouteFor("GET", "/custom_base_package");
 
-        assertThat("custom_base_package.conf.Routes initialized properly. We get back the class we defined by the route.",
-                route.getControllerClass(), is(instanceOf(controller.DummyControllerForTesting.class.getClass())));
+    @Test
+    void picksUpTheServletModuleInACustomBasePackage() {
+        NinjaPropertiesImpl ninjaProperties = NinjaPropertiesImpl.builder().withMode(NinjaMode.test).build();
+        ninjaProperties.setProperty(NinjaConstant.APPLICATION_MODULES_BASE_PACKAGE, "custom_base_package");
+
+        Injector injector = boot(ninjaProperties);
+
+        assertThat(injector.getInstance(custom_base_package.conf.ServletModule.DummyInterfaceForTesting.class),
+                instanceOf(custom_base_package.conf.ServletModule.DummyClassForTesting.class));
+        assertEquals(DummyControllerForTesting.class, controllerFor(injector, "/custom_base_package"));
+    }
+
+    private static Injector boot(NinjaPropertiesImpl ninjaProperties) {
+        Bootstrap bootstrap = new NinjaServletBootstrap(ninjaProperties, Optional.empty());
+        bootstrap.boot();
+        return bootstrap.getInjector();
+    }
+
+    private static Class<?> controllerFor(Injector injector, String uri) {
+        return injector.getInstance(Router.class).getRouteFor("GET", uri).getControllerClass();
     }
 }

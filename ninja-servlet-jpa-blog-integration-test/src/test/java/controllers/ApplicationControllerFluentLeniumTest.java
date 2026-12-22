@@ -16,27 +16,23 @@
 
 package controllers;
 
-import static org.junit.Assert.assertTrue;
 import ninja.NinjaFluentLeniumTest;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 
-public class ApplicationControllerFluentLeniumTest extends NinjaFluentLeniumTest {
-
+class ApplicationControllerFluentLeniumTest extends NinjaFluentLeniumTest {
     @Test
-    public void testThatHomepageWorks() {
-        
+    void homepageWorks() {
         goTo("/");
-        
+
         System.out.println("title: " + window().title());
-        
-        assertTrue(window().title().contains("Home page"));
-        
+
+        assertThat(window().title(), containsString("Home page"));
+
         $("#login").click();
-        
-        assertTrue(url().contains("login"));
 
-
+        assertThat(url(), containsString("login"));
     }
-
 }

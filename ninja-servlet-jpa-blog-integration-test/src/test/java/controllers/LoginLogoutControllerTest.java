@@ -16,30 +16,24 @@
 
 package controllers;
 
-import static org.junit.Assert.assertTrue;
-
-import java.util.Map;
-
-import ninja.NinjaTest;
-
-import org.junit.Test;
-
 import com.google.common.collect.Maps;
+import java.util.Map;
+import ninja.NinjaTest;
+import org.junit.jupiter.api.Test;
 
-public class LoginLogoutControllerTest extends NinjaTest {
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 
+class LoginLogoutControllerTest extends NinjaTest {
     @Test
-    public void testLogingLogout() {
-
-        Map<String, String> headers = Maps.newHashMap();
-
+    void loginLogout() {
         // /////////////////////////////////////////////////////////////////////
         // Test posting of article does not work without login
         // /////////////////////////////////////////////////////////////////////
         String response = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "article/new", headers);
+                + "article/new");
         System.out.println(response);
-        assertTrue(response.contains("Error. Forbidden."));
+        assertThat(response, containsString("Error. Forbidden."));
 
         // /////////////////////////////////////////////////////////////////////
         // Login
@@ -49,29 +43,27 @@ public class LoginLogoutControllerTest extends NinjaTest {
         formParameters.put("password", "secret");
 
         ninjaTestBrowser.makePostRequestWithFormParameters(getServerAddress()
-                + "login", headers, formParameters);
+                + "login", Map.of(), formParameters);
 
         // /////////////////////////////////////////////////////////////////////
         // Test posting of article works when are logged in
         // /////////////////////////////////////////////////////////////////////
         response = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "article/new", headers);
-        
-        assertTrue(response.contains("New article"));
+                + "article/new");
+
+        assertThat(response, containsString("New article"));
 
         // /////////////////////////////////////////////////////////////////////
         // Logout
         // /////////////////////////////////////////////////////////////////////
-        ninjaTestBrowser.makeRequest(getServerAddress() + "logout", headers);
+        ninjaTestBrowser.makeRequest(getServerAddress() + "logout");
 
         // /////////////////////////////////////////////////////////////////////
         // Assert that posting of article does not work any more...
         // /////////////////////////////////////////////////////////////////////
         response = ninjaTestBrowser.makeRequest(getServerAddress()
-                + "article/new", headers);
+                + "article/new");
         System.out.println(response);
-        assertTrue(response.contains("Error. Forbidden."));
-
+        assertThat(response, containsString("Error. Forbidden."));
     }
-
 }

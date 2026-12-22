@@ -16,15 +16,21 @@
 
 package ninja;
 
-import org.fluentlenium.adapter.junit.FluentTest;
-import org.junit.After;
-import org.junit.Before;
+import org.fluentlenium.adapter.junit.jupiter.FluentTest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.openqa.selenium.WebDriver;
 
 import com.google.inject.Injector;
 
 import ninja.utils.NinjaTestServer;
 
+/**
+ * Base class for browser tests with FluentLenium. Each test method gets its own <code>NinjaTestServer</code>.
+ * <p>
+ * Subclasses cannot have <code>&#064;Nested</code> classes. The FluentLenium extension expects every test instance
+ * to be a <code>FluentTest</code>, so tests in a nested class fail with an <code>IllegalStateException</code>.
+ */
 public abstract class NinjaFluentLeniumTest extends FluentTest {
 
     /**
@@ -37,7 +43,7 @@ public abstract class NinjaFluentLeniumTest extends FluentTest {
 
     public NinjaTestServer ninjaTestServer;
 
-    @Before
+    @BeforeEach
     public final void startupServer() {
         ninjaTestServer = NinjaTestServer.builder().build();
     }
@@ -82,7 +88,7 @@ public abstract class NinjaFluentLeniumTest extends FluentTest {
         return ninjaTestServer.getServerUrl();
     }
 
-    @After
+    @AfterEach
     public final void shutdownServer() {
         if (ninjaTestServer != null) {
             ninjaTestServer.shutdown();

@@ -7,7 +7,7 @@ that were really hard to test, or where tests were unreliable and slow.
 
 Ninja changes that. 
 
-All tests of Ninja run really fast. And they are just plain old JUnit tests. No matter if you are testing against
+All tests of Ninja run really fast. And they are just plain JUnit (Jupiter) tests. No matter if you are testing against
 a mock, or a full blown Ninja application. Forget about Integration tests, and Unit tests. Ninja only knows Unit tests.
 
 
@@ -67,7 +67,7 @@ public void showcaseBasicTest() {
     Assertions.assertThat(myRepository.getNumberOfUsers()).isEqualTo(1);
 
     // Don't forget to shut down that instance.
-    // You may also want to put this in a @After JUnit method.
+    // You may also want to put this in a @AfterEach JUnit method.
     ninjaTestServer.shutdown();
 }
 </pre>
@@ -93,8 +93,7 @@ public class DatabaseBaseTest {
     // Once the Postgres Docker container is running Testcontainers can return as the jdbc url
     public String jdbcUrl = ARunningPostgresServer.getJdbcUrl();
 
-    @Before
-    @Override
+    @Test
     public void showcase_test() {
         // Now we start Ninja. 
         // Make sure we set the property. That property will then be picked up

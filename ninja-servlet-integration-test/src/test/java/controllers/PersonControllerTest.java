@@ -16,99 +16,69 @@
 
 package controllers;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
-
-import java.util.Map;
-
-import models.Person;
-import ninja.NinjaTest;
-
-import org.junit.Test;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
-import com.google.common.collect.Maps;
+import java.util.Map;
+import models.Person;
+import ninja.NinjaTest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
-public class PersonControllerTest extends NinjaTest {
-    
-    @Test
-    public void testPostPersonJson() throws Exception {
-        Person person = new Person();
-        person.name = "zeeess name - and some utf8 => öäü";
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-        String response = ninjaTestBrowser.postJson(getServerAddress()
-                + "api/person.json", person);
+class PersonControllerTest extends NinjaTest {
+    private static final String NAME = "zeeess name - and some utf8 => öäü";
+    private static final String HTML = "Person is: zeeess name - and some utf8 =&gt; öäü";
 
-        Person result = new ObjectMapper().readValue(response, Person.class);
-        assertEquals(person.name, result.name);
+    private final Person person = new Person();
+
+    @BeforeEach
+    void setUp() {
+        person.name = NAME;
     }
-    
+
     @Test
-    public void testPostPersonXml() throws Exception {
-        Person person = new Person();
-        person.name = "zeeess name - and some utf8 => öäü";
+    void postPersonJson() throws Exception {
+        String response = ninjaTestBrowser.postJson(getServerAddress() + "api/person.json", person);
 
-        String response = ninjaTestBrowser
-                .postXml(getServerAddress() + "api/person.xml", person);
-        
-        System.out.println("j: " + response);
-
-
-        Person result = new XmlMapper().readValue(response, Person.class);
-        assertEquals(person.name, result.name);
+        assertEquals(NAME, new ObjectMapper().readValue(response, Person.class).name);
     }
-    
-    @Test
-    public void testThatContentNegotiationWithoutFallbackWorks() throws Exception {
 
-        Map<String, String> headers = Maps.newHashMap();
-        
-        
-        headers.put("Accept", "text/html");
-        String response = ninjaTestBrowser
-                .makeRequest(getServerAddress() + "api/person", headers);
-        assertThat(response, equalTo("Person is: zeeess name - and some utf8 =&gt; öäü"));
-        
-        headers.put("Accept", "application/json");
-        response = ninjaTestBrowser
-                .makeRequest(getServerAddress() + "api/person", headers);
-        assertThat(response, equalTo("{\"name\":\"zeeess name - and some utf8 => öäü\"}"));
-        
-        headers.put("Accept", "application/xml");
-        response = ninjaTestBrowser
-            .makeRequest(getServerAddress() + "api/person", headers);
-        assertThat(response, equalTo("<Person><name>zeeess name - and some utf8 => öäü</name></Person>"));
-        
-        //not supported => expecting error result:
-        headers.put("Accept", "text/plain");
-        response = ninjaTestBrowser
-                .makeRequest(getServerAddress() + "api/person", headers);
-        assertThat(response.contains("Oops. That&#39;s a bad request and all we know."), equalTo(true));
-        
+    @Test
+    void postPersonXml() throws Exception {
+        String response = ninjaTestBrowser.postXml(getServerAddress() + "api/person.xml", person);
+
+        assertEquals(NAME, new XmlMapper().readValue(response, Person.class).name);
     }
-    
-    @Test
-    public void testThatContentNegotiationWithFallbackWorks() throws Exception {
 
-        Map<String, String> headers = Maps.newHashMap();
-        
-        
-        headers.put("Accept", "text/html");
-        String response = ninjaTestBrowser
-                .makeRequest(getServerAddress() + "api/person_with_content_negotiation_fallback", headers);
-        assertThat(response, equalTo("Person is: zeeess name - and some utf8 =&gt; öäü"));
-        
-        headers.put("Accept", "application/xml");
-        response = ninjaTestBrowser
-                .makeRequest(getServerAddress() + "api/person_with_content_negotiation_fallback", headers);
-        assertThat(response, equalTo("Person is: zeeess name - and some utf8 =&gt; öäü"));
-        
-        headers.put("Accept", "application/unknown_content_type");
-        response = ninjaTestBrowser
-                .makeRequest(getServerAddress() + "api/person_with_content_negotiation_fallback", headers);
-        assertThat(response, equalTo("Person is: zeeess name - and some utf8 =&gt; öäü"));
-          
+    @ParameterizedTest
+    @CsvSource({
+            "text/html, " + HTML,
+            "application/json, {\"name\":\"" + NAME + "\"}",
+            "application/xml, <Person><name>" + NAME + "</name></Person>"
+    })
+    void contentNegotiationWithoutFallback(String accept, String expectedResponse) {
+        assertEquals(expectedResponse, request("api/person", accept));
+    }
+
+    @Test
+    void contentNegotiationWithoutFallbackRefusesAnUnsupportedType() {
+        assertThat(request("api/person", "text/plain"),
+                containsString("Oops. That&#39;s a bad request and all we know."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"text/html", "application/xml", "application/unknown_content_type"})
+    void contentNegotiationWithFallback(String accept) {
+        assertEquals(HTML, request("api/person_with_content_negotiation_fallback", accept));
+    }
+
+    private String request(String path, String accept) {
+        return ninjaTestBrowser.makeRequest(getServerAddress() + path, Map.of("Accept", accept));
     }
 }

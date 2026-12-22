@@ -16,48 +16,42 @@
 
 package controllers;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
-
-import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
-
 import ninja.NinjaTest;
 import ninja.Result;
-
 import org.apache.http.HttpResponse;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-public class AuthenticityControllerTest extends NinjaTest {
-    
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+class AuthenticityControllerTest extends NinjaTest {
     @Test
-    public void testToken() {
+    void token() {
         String response = ninjaTestBrowser.makeRequest(getServerAddress() + "/token");
-        assertNotNull(response);
-        
-        try {
-            UUID.fromString(response);
-        } catch (Exception e) {
-            fail("Response does not contain authenticity token");
-        }
+
+        assertDoesNotThrow(() -> UUID.fromString(response), "Response does not contain authenticity token");
     }
-    
+
     @Test
-    public void testForm() {
+    void form() {
         String response = ninjaTestBrowser.makeRequest(getServerAddress() + "/form");
-        
+
         assertNotNull(response);
-        assertTrue(response.startsWith("<input type=\"hidden\" value=\""));
-        assertTrue(response.endsWith("\" name=\"authenticityToken\" />"));
+        assertThat(response, startsWith("<input type=\"hidden\" value=\""));
+        assertThat(response, endsWith("\" name=\"authenticityToken\" />"));
     }
-    
+
     @Test
-    public void testUnauthorized() {
-        HttpResponse httpResponse = ninjaTestBrowser.makeRequestAndGetResponse(getServerAddress() + "/unauthorized", new HashMap<String, String>());
-        
+    void unauthorized() {
+        HttpResponse httpResponse = ninjaTestBrowser.makeRequestAndGetResponse(getServerAddress() + "/unauthorized", Map.of());
+
         assertNotNull(httpResponse);
-        assertEquals(httpResponse.getStatusLine().getStatusCode(), Result.SC_403_FORBIDDEN);
+        assertEquals(Result.SC_403_FORBIDDEN, httpResponse.getStatusLine().getStatusCode());
     }
 }

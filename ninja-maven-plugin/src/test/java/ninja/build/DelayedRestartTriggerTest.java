@@ -16,102 +16,66 @@
 
 package ninja.build;
 
-
 import com.google.code.tempusfugit.temporal.Condition;
-import com.google.code.tempusfugit.temporal.Conditions;
-import com.google.code.tempusfugit.temporal.Timeout;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
+import static com.google.code.tempusfugit.temporal.Conditions.isWaiting;
 import static com.google.code.tempusfugit.temporal.Duration.millis;
+import static com.google.code.tempusfugit.temporal.Timeout.timeout;
 import static com.google.code.tempusfugit.temporal.WaitFor.waitOrTimeout;
-import static org.junit.Assert.assertEquals;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
 
-public class DelayedRestartTriggerTest {
-    
+class DelayedRestartTriggerTest {
+    private final DelayedRestartTrigger restartTrigger =
+            new DelayedRestartTrigger(mock(RunClassInSeparateJvmMachine.class));
+
+    @AfterEach
+    void shutdown() {
+        restartTrigger.shutdown();
+    }
+
     @Test
-    public void trigger() throws Exception {
-        
-        RunClassInSeparateJvmMachine machine = mock(RunClassInSeparateJvmMachine.class);
-        
-        DelayedRestartTrigger restartTrigger = new DelayedRestartTrigger(machine);
-        
-        // no settling
+    void trigger() throws Exception {
         restartTrigger.setSettleDownMillis(10);
-        
-        try {
-            restartTrigger.start();
-            
-            assertEquals(0, restartTrigger.getRestartCount());
-            assertEquals(0, restartTrigger.getAccumulatedTriggerCount());
-            
-            // thread needs to be waiting after start
-            waitOrTimeout(Conditions.isWaiting(restartTrigger), Timeout.timeout(millis(10000)));
+        startAndWaitUntilIdle();
 
-            restartTrigger.trigger();
+        restartTrigger.trigger();
 
-            // wait until restart count is 1
-            waitOrTimeout(
-                () -> restartTrigger.getRestartCount() > 0, Timeout.timeout(millis(10000)));
-            
-            // thread needs to be waiting after restart
-            waitOrTimeout(Conditions.isWaiting(restartTrigger), Timeout.timeout(millis(10000)));
-
-            assertEquals(0, restartTrigger.getAccumulatedTriggerCount());
-        } finally {
-            restartTrigger.shutdown();
-        }
-        
+        waitFor(() -> restartTrigger.getRestartCount() > 0);
+        waitFor(isWaiting(restartTrigger));
+        assertEquals(0, restartTrigger.getAccumulatedTriggerCount());
     }
-    
+
     @Test
-    public void settleTimeMillis() throws Exception {
-        
-        RunClassInSeparateJvmMachine machine = mock(RunClassInSeparateJvmMachine.class);
-        
-        final DelayedRestartTrigger restartTrigger = new DelayedRestartTrigger(machine);
-        
-        // long settling down period to ensure it'll happen
+    void triggersInAQuickRowCauseOneRestart() throws Exception {
         restartTrigger.setSettleDownMillis(1000L);
-        
-        try {
-            restartTrigger.start();
-            
-            assertEquals(0, restartTrigger.getRestartCount());
-            assertEquals(0, restartTrigger.getAccumulatedTriggerCount());
-            
-            // thread needs to be waiting after start
-            waitOrTimeout(Conditions.isWaiting(restartTrigger), Timeout.timeout(millis(10000)));
-            
-            // call restart quickly in a row
-            restartTrigger.trigger();
-            Thread.sleep(5);
-            restartTrigger.trigger();
-            Thread.sleep(5);
-            restartTrigger.trigger();
-            Thread.sleep(5);
-            restartTrigger.trigger();
-            
-            // wait until restart count is 1
-            waitOrTimeout(
-                () -> restartTrigger.getRestartCount() > 0, Timeout.timeout(millis(10000)));
-            
-            // wait until accumulated trigger is set back to zero
-            waitOrTimeout(
-                () -> {
-                    restartTrigger.interrupt();
-                    return restartTrigger.getAccumulatedTriggerCount() <= 0;
-                }, Timeout.timeout(millis(10000)));
-            
-            // thread needs to be waiting after restart
-            waitOrTimeout(Conditions.isWaiting(restartTrigger), Timeout.timeout(millis(10000)));
+        startAndWaitUntilIdle();
 
-            assertEquals(1, restartTrigger.getRestartCount());
-            assertEquals(0, restartTrigger.getAccumulatedTriggerCount());
-        } finally {
-            restartTrigger.shutdown();
+        for (int i = 0; i < 4; i++) {
+            restartTrigger.trigger();
+            Thread.sleep(5);
         }
-        
+
+        waitFor(() -> restartTrigger.getRestartCount() > 0);
+        waitFor(() -> {
+            restartTrigger.interrupt();
+            return restartTrigger.getAccumulatedTriggerCount() <= 0;
+        });
+        waitFor(isWaiting(restartTrigger));
+        assertEquals(1, restartTrigger.getRestartCount());
+        assertEquals(0, restartTrigger.getAccumulatedTriggerCount());
     }
-    
+
+    private void startAndWaitUntilIdle() throws Exception {
+        restartTrigger.start();
+        assertEquals(0, restartTrigger.getRestartCount());
+        assertEquals(0, restartTrigger.getAccumulatedTriggerCount());
+        waitFor(isWaiting(restartTrigger));
+    }
+
+    private static void waitFor(Condition condition) throws Exception {
+        waitOrTimeout(condition, timeout(millis(10000)));
+    }
 }

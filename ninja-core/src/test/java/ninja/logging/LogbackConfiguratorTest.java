@@ -17,49 +17,42 @@
 package ninja.logging;
 
 import ninja.utils.NinjaProperties;
+import org.junit.jupiter.api.AfterEach;
 
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-@RunWith(MockitoJUnitRunner.class)
-public class LogbackConfiguratorTest {
-    
+@ExtendWith(MockitoExtension.class)
+class LogbackConfiguratorTest {
     @Mock
     NinjaProperties ninjaProperties;
 
+    @AfterEach
+    void clearSystemProperty() {
+        System.clearProperty(LogbackConfigurator.LOGBACK_CONFIGURATION_FILE_PROPERTY);
+    }
 
     @Test
-    public void testThatASystemPropertySkipsInitializationFromApplicationConf() {
-        
-        System.setProperty(
-                LogbackConfigurator.LOGBACK_CONFIGURATION_FILE_PROPERTY, 
-                "/srv/logback_prod.xml");
-        
-        LogbackConfigurator.initConfiguration(ninjaProperties);
-        
-        Mockito.verify(ninjaProperties, Mockito.never()).get(anyString());
-        
-        //clean up
-        System.clearProperty(LogbackConfigurator.LOGBACK_CONFIGURATION_FILE_PROPERTY);  
-        
-    }
-    
-    @Test
-    public void testThatConfigurationFromApplicationConfWorks() {
-        
-        Mockito.when(ninjaProperties.get(
-                LogbackConfigurator.LOGBACK_CONFIGURATION_FILE_PROPERTY))
-                .thenReturn("logback_production.xml");
-        
-        LogbackConfigurator.initConfiguration(ninjaProperties);
-        
-        Mockito.verify(ninjaProperties).get(LogbackConfigurator.LOGBACK_CONFIGURATION_FILE_PROPERTY);
+    void aSystemPropertySkipsInitializationFromApplicationConf() {
+        System.setProperty(LogbackConfigurator.LOGBACK_CONFIGURATION_FILE_PROPERTY, "/srv/logback_prod.xml");
 
-        
+        LogbackConfigurator.initConfiguration(ninjaProperties);
+
+        verify(ninjaProperties, never()).get(anyString());
     }
-    
+
+    @Test
+    void configurationFromApplicationConfWorks() {
+        when(ninjaProperties.get(LogbackConfigurator.LOGBACK_CONFIGURATION_FILE_PROPERTY)).thenReturn("logback_production.xml");
+
+        LogbackConfigurator.initConfiguration(ninjaProperties);
+
+        verify(ninjaProperties).get(LogbackConfigurator.LOGBACK_CONFIGURATION_FILE_PROPERTY);
+    }
 }

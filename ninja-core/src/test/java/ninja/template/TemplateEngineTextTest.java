@@ -19,52 +19,44 @@ package ninja.template;
 import ninja.Context;
 import ninja.Result;
 import ninja.utils.ResponseStreams;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.IOException;
 import java.io.StringWriter;
 import java.util.Map;
 import java.util.TreeMap;
 
-import static org.junit.Assert.assertEquals;
-import static org.mockito.Mockito.mock;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Tests for text/plain render.
  */
-public class TemplateEngineTextTest {
+@ExtendWith(MockitoExtension.class)
+class TemplateEngineTextTest {
+    @Mock
+    private Context context;
 
-    private final Context context = mock(Context.class);
-    private final ResponseStreams responseStreams = mock(ResponseStreams.class);
-    private final Result result = mock(Result.class);
-    private final StringWriter writer = new StringWriter();
+    @Mock
+    private ResponseStreams responseStreams;
 
-    @Before
-    public final void setUp() throws IOException {
-        Map<String, String> map = new TreeMap<String, String>() {
-            {
-                put("apples", "oranges");
-                put("cars", "trucks");
-            }
-        };
-
-        when(result.getRenderable()).thenReturn(map);
-        when(context.finalizeHeaders(result)).thenReturn(responseStreams);
-        when(responseStreams.getWriter()).thenReturn(writer);
-    }
+    @Mock
+    private Result result;
 
     @Test
-    public void testTextRendering() {
+    void rendersTheToStringOfTheObject() throws IOException {
+        StringWriter writer = new StringWriter();
+        when(result.getRenderable()).thenReturn(new TreeMap<>(Map.of("apples", "oranges", "cars", "trucks")));
+        when(context.finalizeHeaders(result)).thenReturn(responseStreams);
+        when(responseStreams.getWriter()).thenReturn(writer);
 
-        TemplateEngineText textEngine = new TemplateEngineText();
-        textEngine.invoke(context, result);
+        new TemplateEngineText().invoke(context, result);
 
-        String text = writer.toString();
-        assertEquals("{apples=oranges, cars=trucks}", text);
+        assertEquals("{apples=oranges, cars=trucks}", writer.toString());
         verify(context).finalizeHeaders(result);
     }
-
 }

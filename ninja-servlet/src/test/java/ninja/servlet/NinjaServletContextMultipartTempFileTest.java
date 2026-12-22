@@ -16,30 +16,18 @@
 
 package ninja.servlet;
 
-import static java.nio.charset.StandardCharsets.ISO_8859_1;
-import static java.nio.charset.StandardCharsets.UTF_8;
-import static ninja.servlet.MultipartBodies.BOUNDARY;
-import static ninja.servlet.MultipartBodies.closing;
-import static ninja.servlet.MultipartBodies.filePart;
-import static ninja.servlet.MultipartBodies.filePartHeader;
-import static ninja.servlet.MultipartBodies.servletInputStream;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.when;
-
+import com.google.inject.AbstractModule;
+import com.google.inject.Guice;
+import com.google.inject.Injector;
 import java.io.File;
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
-
 import javax.servlet.ServletContext;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-
 import ninja.bodyparser.BodyParserEngineManager;
 import ninja.params.ParamParsers;
 import ninja.session.FlashScope;
@@ -52,29 +40,36 @@ import ninja.utils.NinjaProperties;
 import ninja.utils.NinjaPropertiesImpl;
 import ninja.utils.ResultHandler;
 import ninja.validation.Validation;
-
 import org.apache.commons.fileupload.FileCountLimitExceededException;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.google.common.base.Strings;
-import com.google.common.collect.ImmutableMap;
-import com.google.inject.AbstractModule;
-import com.google.inject.Guice;
-import com.google.inject.Injector;
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static ninja.servlet.MultipartBodies.BOUNDARY;
+import static ninja.servlet.MultipartBodies.closing;
+import static ninja.servlet.MultipartBodies.filePart;
+import static ninja.servlet.MultipartBodies.filePartHeader;
+import static ninja.servlet.MultipartBodies.servletInputStream;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.emptyArray;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
 
 /**
  * Parses real multipart bodies with {@link DiskFileItemProvider} and checks that a request whose
  * parse fails leaves no temp files behind.
  */
-@RunWith(MockitoJUnitRunner.class)
-public class NinjaServletContextMultipartTempFileTest {
-    @Rule
-    public TemporaryFolder uploadsFolder = new TemporaryFolder();
+@ExtendWith(MockitoExtension.class)
+class NinjaServletContextMultipartTempFileTest {
+    @TempDir
+    File uploadsFolder;
 
     @Mock
     private Session session;
@@ -103,9 +98,9 @@ public class NinjaServletContextMultipartTempFileTest {
     private NinjaServletContext context;
 
     @Test
-    public void successfulParseKeepsTempFilesUntilCleanup() throws IOException {
+    void successfulParseKeepsTempFilesUntilCleanup() throws IOException {
         String body = filePart("file", "a.txt", "aaa") + filePart("file", "b.txt", "bbb") + closing();
-        createContext(ImmutableMap.of(), body.getBytes(UTF_8));
+        createContext(Map.of(), body.getBytes(UTF_8));
 
         assertEquals(2, context.getParameterAsFileItems("file").size());
         assertEquals(2, tempFiles().length);
@@ -116,77 +111,69 @@ public class NinjaServletContextMultipartTempFileTest {
     }
 
     @Test
-    public void bodyCutOffInsideAPartHeaderLeavesNoTempFiles() throws IOException {
+    void bodyCutOffInsideAPartHeaderLeavesNoTempFiles() throws IOException {
         String body = filePart("file", "a.txt", "aaa") + "--" + BOUNDARY + "\r\nContent-Disposition: form-da";
-        createContext(ImmutableMap.of(), body.getBytes(UTF_8));
+        createContext(Map.of(), body.getBytes(UTF_8));
 
         assertParseFailsAndLeavesNoTempFiles();
     }
 
     @Test
-    public void bodyCutOffInsideAFileLeavesNoTempFiles() throws IOException {
+    void bodyCutOffInsideAFileLeavesNoTempFiles() throws IOException {
         String body = filePart("file", "a.txt", "aaa") + filePartHeader("file", "b.txt") + "only half of the fi";
-        createContext(ImmutableMap.of(), body.getBytes(UTF_8));
+        createContext(Map.of(), body.getBytes(UTF_8));
 
         assertParseFailsAndLeavesNoTempFiles();
     }
 
     @Test
-    public void singleFileCutOffInsideItsContentLeavesNoTempFile() throws IOException {
+    void singleFileCutOffInsideItsContentLeavesNoTempFile() throws IOException {
         String body = filePartHeader("file", "a.txt") + "only half of the fi";
-        createContext(ImmutableMap.of(), body.getBytes(UTF_8));
+        createContext(Map.of(), body.getBytes(UTF_8));
 
         assertParseFailsAndLeavesNoTempFiles();
     }
 
     @Test
-    public void fileOverMaxFileSizeLeavesNoTempFile() throws IOException {
-        String body = filePart("file", "a.txt", Strings.repeat("a", 100)) + closing();
-        createContext(ImmutableMap.of(NinjaConstant.UPLOADS_MAX_FILE_SIZE, "10"), body.getBytes(UTF_8));
+    void fileOverMaxFileSizeLeavesNoTempFile() throws IOException {
+        String body = filePart("file", "a.txt", "a".repeat(100)) + closing();
+        createContext(Map.of(NinjaConstant.UPLOADS_MAX_FILE_SIZE, "10"), body.getBytes(UTF_8));
 
         assertParseFailsAndLeavesNoTempFiles();
     }
 
     @Test
-    public void tooManyPartsLeavesNoTempFiles() throws IOException {
+    void tooManyPartsLeavesNoTempFiles() throws IOException {
         String body = filePart("file", "a.txt", "aaa") + filePart("file", "b.txt", "bbb")
                 + filePart("file", "c.txt", "ccc") + closing();
-        createContext(ImmutableMap.of(NinjaConstant.UPLOADS_MAX_PART_COUNT, "2"), body.getBytes(UTF_8));
+        createContext(Map.of(NinjaConstant.UPLOADS_MAX_PART_COUNT, "2"), body.getBytes(UTF_8));
 
         RuntimeException e = assertParseFailsAndLeavesNoTempFiles();
-        assertTrue(e.getCause() instanceof FileCountLimitExceededException);
+        assertInstanceOf(FileCountLimitExceededException.class, e.getCause());
     }
 
     @Test
-    public void invalidFileNameLeavesNoTempFiles() throws IOException {
+    void invalidFileNameLeavesNoTempFiles() throws IOException {
         // Commons FileUpload refuses a file name with a NUL character when getName() is called.
         String body = filePart("file", "a.txt", "aaa") + filePart("file", "b.txt\u0000.exe", "bbb") + closing();
-        createContext(ImmutableMap.of(), body.getBytes(ISO_8859_1));
+        createContext(Map.of(), body.getBytes(ISO_8859_1));
 
         assertParseFailsAndLeavesNoTempFiles();
     }
 
     private RuntimeException assertParseFailsAndLeavesNoTempFiles() {
-        RuntimeException failure = null;
-        try {
-            context.getParameter("file");
-        } catch (RuntimeException e) {
-            failure = e;
-        }
-        if (failure == null) {
-            throw new AssertionError("Expected the multipart request to be refused");
-        }
+        RuntimeException failure = assertThrows(RuntimeException.class, () -> context.getParameter("file"));
         assertNoTempFiles();
         context.cleanup();
         return failure;
     }
 
     private void assertNoTempFiles() {
-        assertEquals(Arrays.toString(tempFiles()), 0, tempFiles().length);
+        assertThat(tempFiles(), emptyArray());
     }
 
     private File[] tempFiles() {
-        return uploadsFolder.getRoot().listFiles();
+        return uploadsFolder.listFiles();
     }
 
     private void createContext(Map<String, String> properties, byte[] body) throws IOException {
@@ -198,7 +185,7 @@ public class NinjaServletContextMultipartTempFileTest {
         lenient().when(httpServletRequest.getInputStream()).thenReturn(servletInputStream(body, new AtomicLong()));
 
         Map<String, String> allProperties = new HashMap<>(properties);
-        allProperties.put(NinjaConstant.UPLOADS_TEMP_FOLDER, uploadsFolder.getRoot().getAbsolutePath());
+        allProperties.put(NinjaConstant.UPLOADS_TEMP_FOLDER, uploadsFolder.getAbsolutePath());
         NinjaProperties ninjaProperties = NinjaPropertiesImpl.builder()
                 .withMode(NinjaMode.test)
                 .overrideProperties(allProperties)
@@ -215,5 +202,4 @@ public class NinjaServletContextMultipartTempFileTest {
                 validation, injector, new ParamParsers(new HashSet<>()));
         context.init(servletContext, httpServletRequest, httpServletResponse);
     }
-
 }

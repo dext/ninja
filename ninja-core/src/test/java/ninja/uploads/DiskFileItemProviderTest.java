@@ -16,14 +16,7 @@
 
 package ninja.uploads;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.Assume.assumeTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
 import java.io.ByteArrayInputStream;
-import java.io.File;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -38,37 +31,40 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
-
 import ninja.utils.NinjaConstant;
 import ninja.utils.NinjaProperties;
-
 import org.apache.commons.fileupload.FileItemStream;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-public class DiskFileItemProviderTest {
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+class DiskFileItemProviderTest {
     private static final byte[] CONTENT = "receipt bytes".getBytes(StandardCharsets.UTF_8);
 
-    @Rule
-    public TemporaryFolder temp = new TemporaryFolder();
+    @TempDir
+    Path temp;
 
-    @Before
-    public void posixWithPermissiveUmask() throws IOException {
+    @BeforeEach
+    void posixWithPermissiveUmask() throws IOException {
         assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
         // Under a strict umask such as 077 any file comes out owner-only, so these tests could not tell
         // the fix from the old code.
-        File control = temp.newFile("control");
-        assumeTrue("umask hides group and other permissions",
-            !PosixFilePermissions.toString(Files.getPosixFilePermissions(control.toPath())).equals("rw-------"));
-        Files.delete(control.toPath());
+        Path control = Files.createFile(temp.resolve("control"));
+        assumeFalse(PosixFilePermissions.toString(Files.getPosixFilePermissions(control)).equals("rw-------"),
+            "umask hides group and other permissions");
+        Files.delete(control);
     }
 
     @Test
-    public void spoolFileIsOnlyAccessibleToItsOwner() throws Exception {
-        FileItem fileItem = provider(temp.getRoot()).create(upload(new ByteArrayInputStream(CONTENT)));
+    void spoolFileIsOnlyAccessibleToItsOwner() throws Exception {
+        FileItem fileItem = provider(temp).create(upload(new ByteArrayInputStream(CONTENT)));
 
         assertThat(Files.getPosixFilePermissions(fileItem.getFile().toPath()))
             .containsExactlyInAnyOrder(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
@@ -76,8 +72,8 @@ public class DiskFileItemProviderTest {
     }
 
     @Test
-    public void uploadIsWrittenIntoTheFileCreatedForIt() throws Exception {
-        Path folder = temp.getRoot().toPath();
+    void uploadIsWrittenIntoTheFileCreatedForIt() throws Exception {
+        Path folder = temp;
         AtomicReference<Object> createdFileKey = new AtomicReference<>();
         AtomicReference<Set<PosixFilePermission>> permissionsWhileWriting = new AtomicReference<>();
         InputStream body = new FilterInputStream(new ByteArrayInputStream(CONTENT)) {
@@ -95,7 +91,7 @@ public class DiskFileItemProviderTest {
             return body;
         });
 
-        FileItem fileItem = provider(folder.toFile()).create(item);
+        FileItem fileItem = provider(folder).create(item);
 
         assertThat(fileKey(fileItem.getFile().toPath())).isEqualTo(createdFileKey.get());
         assertThat(permissionsWhileWriting.get())
@@ -103,9 +99,9 @@ public class DiskFileItemProviderTest {
     }
 
     @Test
-    public void uploadNeverFollowsASymlinkSwappedInForTheSpoolFile() throws Exception {
-        Path folder = temp.newFolder("shared").toPath();
-        Path victim = temp.newFile("app.conf").toPath();
+    void uploadNeverFollowsASymlinkSwappedInForTheSpoolFile() throws Exception {
+        Path folder = Files.createDirectory(temp.resolve("shared"));
+        Path victim = temp.resolve("app.conf");
         Files.writeString(victim, "db.password=secret");
         FileItemStream item = upload(new ByteArrayInputStream(CONTENT));
         // another account with write access to the folder replaces the spool file before the bytes arrive
@@ -116,15 +112,15 @@ public class DiskFileItemProviderTest {
             return new ByteArrayInputStream(CONTENT);
         });
 
-        provider(folder.toFile()).create(item);
+        provider(folder).create(item);
 
         assertThat(Files.readString(victim)).isEqualTo("db.password=secret");
     }
 
     @Test
-    public void folderThatCannotBeCreatedFailsUploadsNotStartup() throws Exception {
-        File notAFolder = temp.newFile("not-a-folder");
-        DiskFileItemProvider provider = provider(new File(notAFolder, "spool"));
+    void folderThatCannotBeCreatedFailsUploadsNotStartup() throws Exception {
+        Path notAFolder = Files.createFile(temp.resolve("not-a-folder"));
+        DiskFileItemProvider provider = provider(notAFolder.resolve("spool"));
 
         assertThatThrownBy(() -> provider.create(upload(new ByteArrayInputStream(CONTENT))))
             .isInstanceOf(RuntimeException.class)
@@ -132,48 +128,48 @@ public class DiskFileItemProviderTest {
     }
 
     @Test
-    public void invalidFolderPathDoesNotStopStartup() {
-        File folder = new File(temp.getRoot(), "bad\u0000folder");
-
-        DiskFileItemProvider provider = provider(folder);
-
-        assertThat(provider).isNotNull();
+    void invalidFolderPathDoesNotStopStartup() {
+        assertThat(provider(temp + "/bad\u0000folder")).isNotNull();
     }
 
     @Test
-    public void folderTheProviderCreatesIsOnlyAccessibleToItsOwner() throws Exception {
-        File folder = new File(temp.getRoot(), "uploads/spool");
+    void folderTheProviderCreatesIsOnlyAccessibleToItsOwner() throws Exception {
+        Path folder = temp.resolve("uploads/spool");
 
         provider(folder);
 
-        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(folder.toPath())))
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(folder)))
             .isEqualTo("rwx------");
-        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(folder.getParentFile().toPath())))
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(folder.getParent())))
             .isEqualTo("rwx------");
     }
 
     @Test
-    public void existingFolderKeepsItsPermissions() throws Exception {
-        Path folder = temp.newFolder("shared").toPath();
+    void existingFolderKeepsItsPermissions() throws Exception {
+        Path folder = Files.createDirectory(temp.resolve("shared"));
         Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwxr-xr-x"));
 
-        provider(folder.toFile());
+        provider(folder);
 
         assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(folder))).isEqualTo("rwxr-xr-x");
     }
 
     @Test
-    public void cleanupDeletesTheSpoolFile() throws Exception {
-        FileItem fileItem = provider(temp.getRoot()).create(upload(new ByteArrayInputStream(CONTENT)));
+    void cleanupDeletesTheSpoolFile() throws Exception {
+        FileItem fileItem = provider(temp).create(upload(new ByteArrayInputStream(CONTENT)));
 
         fileItem.cleanup();
 
         assertThat(fileItem.getFile()).doesNotExist();
     }
 
-    private static DiskFileItemProvider provider(File folder) {
+    private static DiskFileItemProvider provider(Path folder) {
+        return provider(folder.toString());
+    }
+
+    private static DiskFileItemProvider provider(String folder) {
         NinjaProperties ninjaProperties = mock(NinjaProperties.class);
-        when(ninjaProperties.get(NinjaConstant.UPLOADS_TEMP_FOLDER)).thenReturn(folder.getAbsolutePath());
+        when(ninjaProperties.get(NinjaConstant.UPLOADS_TEMP_FOLDER)).thenReturn(folder);
         return new DiskFileItemProvider(ninjaProperties);
     }
 
@@ -210,5 +206,4 @@ public class DiskFileItemProviderTest {
             throw new RuntimeException(e);
         }
     }
-
 }

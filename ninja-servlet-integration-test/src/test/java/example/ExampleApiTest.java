@@ -16,32 +16,25 @@
 
 package example;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import ninja.NinjaTest;
-
-import org.junit.Test;
-
 import com.google.inject.Injector;
-
 import etc.GreetingService;
+import ninja.NinjaTest;
+import org.junit.jupiter.api.Test;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-public class ExampleApiTest extends NinjaTest {
-
-
+class ExampleApiTest extends NinjaTest {
     @Test
-    public void testThatStaticAssetsWork() {
-
+    void staticAssetsWork() {
         String apiCallResult = ninjaTestBrowser.makeJsonRequest(getServerAddress() + "api/person.json");
 
-        assertTrue(apiCallResult.startsWith("{\"name\":\"zeeess name -"));
-
+        assertThat(apiCallResult, startsWith("{\"name\":\"zeeess name -"));
     }
 
     @Test
-    public void testThatInjectorAccessibleFromNinjaTestIsTheApplicationInjector() {
-
+    void injectorAccessibleFromNinjaTestIsTheApplicationInjector() {
         // this is the application guice injector
         Injector injector = getInjector();
 
@@ -53,8 +46,5 @@ public class ExampleApiTest extends NinjaTest {
 
         //The response information must match the internal application state
         assertEquals("{\"initTime\":" + serviceInitializationTime + "}", serviceInitTimeResult);
-
     }
-
-
 }
